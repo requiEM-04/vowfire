@@ -1,13 +1,14 @@
 // Menüs: Hauptmenü, Pause, Einstellungen, Steuerung, Rundenende, Testtafel, Helden-Vorschau
 import * as THREE from 'three';
-import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.3';
-import { ein, fangen } from './eingabe.js?v=0.3';
-import { klonen } from './modelle.js?v=0.3';
-import { HAUER } from './waffen_daten.js?v=0.3';
+import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.4';
+import { ein, fangen } from './eingabe.js?v=0.4';
+import { klonen } from './modelle.js?v=0.4';
+import { HAUER } from './waffen_daten.js?v=0.4';
+import * as konto from './konto.js?v=0.4';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const $ = (id) => document.getElementById(id);
-const SCHIRME = ['menue', 'pause', 'einstellungen', 'steuerung', 'ende'];
+const SCHIRME = ['menue', 'pause', 'einstellungen', 'steuerung', 'ende', 'konto'];
 
 function codeName(c) {
   return ({ Space: 'Leertaste', ControlLeft: 'Strg links', ControlRight: 'Strg rechts', ShiftLeft: 'Umschalt links', ShiftRight: 'Umschalt rechts', AltLeft: 'Alt' })[c] || c.replace(/^Key/, '').replace(/^Digit/, '');
@@ -24,6 +25,7 @@ export class Menue {
     $('leinwand').addEventListener('click', () => { if (this.spiel.modus !== 'menue' && this.spiel.modus !== 'leistung' && !ein.gefangen && !this.spiel.ende && !SCHIRME.some((s) => this.offen(s))) fangen(); });
     addEventListener('keydown', (e) => { if (e.code === 'F2') { e.preventDefault(); this.testtafel(); } });
     this.vorschauBauen();
+    this.kontoStarten();
   }
 
   offen(id) { return !$(id).classList.contains('aus'); }
@@ -37,6 +39,7 @@ export class Menue {
     if (a === 'spielen') sp.modusStart('raeumen');
     else if (a === 'stand') sp.modusStart('stand');
     else if (a === 'leistung') sp.leistung.start();
+    else if (a === 'konto') { this.zurueckZu = 'menue'; this.zeigen('konto'); this.kontoZeigen(); }
     else if (a === 'einstellungen') { this.zurueckZu = this.offen('pause') ? 'pause' : 'menue'; this.zeigen('einstellungen'); this.einstBauen(); }
     else if (a === 'steuerung') { this.zurueckZu = 'menue'; this.zeigen('steuerung'); }
     else if (a === 'zurueck') { speichern(); this.zeigen(this.zurueckZu); }
@@ -44,6 +47,62 @@ export class Menue {
     else if (a === 'neustart' && sp.modus === 'leistung') sp.leistung.start();
     else if (a === 'neustart') sp.modusStart(sp.modus === 'menue' ? 'raeumen' : sp.modus);
     else if (a === 'menue') sp.zumMenue();
+  }
+
+  // ---------- Konto ----------
+  kontoStarten() {
+    const los = async (neu) => {
+      const fehler = $('konto-fehler'); fehler.textContent = '';
+      $('konto-anmelden').disabled = $('konto-neu').disabled = true;
+      try { await konto.anmelden($('konto-name').value, $('konto-pw').value, neu); $('konto-pw').value = ''; this.kontoZeigen(); }
+      catch (e) { fehler.textContent = e.message; }
+      finally { $('konto-anmelden').disabled = $('konto-neu').disabled = false; }
+    };
+    $('konto-anmelden').addEventListener('click', () => los(false));
+    $('konto-neu').addEventListener('click', () => los(true));
+    $('konto-pw').addEventListener('keydown', (e) => { if (e.code === 'Enter' || e.code === 'NumpadEnter') los(false); });
+    $('konto-name').addEventListener('keydown', (e) => { if (e.code === 'Enter' || e.code === 'NumpadEnter') $('konto-pw').focus(); });
+    $('konto-abmelden').addEventListener('click', async () => { await konto.abmelden(); this.kontoZeigen(); });
+    this.kontoZeile();
+    if (konto.gemerkt()) konto.sitzung().then(() => this.kontoZeile());
+  }
+
+  kontoZeile() {
+    const ich = konto.angemeldet(), z = $('konto-zeile');
+    z.innerHTML = ich ? `Angemeldet als <b></b>` : 'Gast · Werte werden nicht gespeichert';
+    if (ich) z.querySelector('b').textContent = ich.name;
+  }
+
+  async kontoZeigen() {
+    this.kontoZeile();
+    const ich = konto.angemeldet();
+    $('konto-aus').classList.toggle('aus', !!ich); $('konto-an').classList.toggle('aus', !ich);
+    if (!ich) { setTimeout(() => $('konto-name').focus(), 0); return; }
+    $('konto-wer').textContent = ich.name;
+    const raster = $('konto-werte'), liste = $('konto-runden');
+    raster.innerHTML = '<div><small>Lädt …</small></div>'; liste.innerHTML = '';
+    let d;
+    try { d = await konto.werteLaden(); } catch (e) { raster.innerHTML = ''; const f = document.createElement('div'); f.textContent = e.message; raster.append(f); return; }
+    const w = d?.werte || {}, n = (x) => Number(x || 0);
+    const zeit = (s) => (s == null ? '–' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
+    const quote = n(w.schuesse) ? Math.round(n(w.treffer) / n(w.schuesse) * 100) + ' %' : '–';
+    const kq = n(w.treffer) ? Math.round(n(w.kopf) / n(w.treffer) * 100) + ' %' : '–';
+    const b = w.bestzeit || {};
+    const felder = [['Runden', n(w.runden)], ['Geräumt', n(w.siege)], ['Ausgeschaltet', n(w.tode)], ['Gegner besiegt', n(w.kills)],
+      ['Trefferquote', quote], ['Kopfschüsse', kq], ['Spielzeit', n(w.spielzeit) >= 3600 ? `${Math.floor(n(w.spielzeit) / 3600)} h ${Math.round(n(w.spielzeit) % 3600 / 60)} min` : `${Math.ceil(n(w.spielzeit) / 60)} min`], ['Schaden erlitten', Math.round(n(w.erlitten))],
+      ['Bestzeit Leicht', zeit(b.leicht)], ['Bestzeit Mittel', zeit(b.mittel)], ['Bestzeit Schwer', zeit(b.schwer)], ['Schüsse', n(w.schuesse)]];
+    raster.innerHTML = '';
+    for (const [k, v] of felder) { const el = document.createElement('div'); el.innerHTML = '<small></small><b></b>'; el.querySelector('small').textContent = k; el.querySelector('b').textContent = v; raster.append(el); }
+    const runden = d?.runden || [];
+    if (!runden.length) liste.innerHTML = '<div class="leise">Noch keine Runde gespeichert. Spiel eine Runde Räumen.</div>';
+    for (const r of runden) {
+      const x = r.werte || {}, el = document.createElement('div');
+      const wann = new Date(r.zeit).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      el.innerHTML = `<span></span><span class="${x.sieg ? 'sieg' : 'tod'}">${x.sieg ? 'Geräumt' : 'Ausgeschaltet'}</span><span>${zeit(x.dauer)}</span><span></span>`;
+      el.children[0].textContent = wann;
+      el.children[3].textContent = `${n(x.kills)}/5 Gegner · ${x.schwierigkeit === 'leicht' ? 'Leicht' : x.schwierigkeit === 'schwer' ? 'Schwer' : 'Mittel'}`;
+      liste.append(el);
+    }
   }
 
   // ---------- Einstellungen ----------

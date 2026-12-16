@@ -128,3 +128,24 @@ button { font: inherit; color: inherit; cursor: pointer; border-radius: 0; }
 
 #laden { z-index: 50; flex-direction: column; gap: 16px; }
 #laden-text { color: #9a9994; letter-spacing: .2em; font-size: 13px; }
+
+/* Konto */
+.konto-zeile { margin-top: 14px; font-size: 13px; color: #9aa0a8; }
+.konto-zeile b { color: #ffb27a; font-weight: 600; }
+.konto-form { display: grid; gap: 10px; margin: 12px 0; }
+.konto-form label { display: grid; gap: 4px; font-size: 13px; color: #b8bec6; }
+.konto-form input { user-select: text; -webkit-user-select: text; background: #1b1d21; color: #eee; border: 1px solid rgba(255,255,255,.18); border-radius: 0; padding: 9px 10px; font: inherit; font-size: 16px; outline: none; }
+.konto-form input:focus { border-color: rgba(255,138,61,.8); }
+.konto-fehler { min-height: 20px; color: #ff8a6a; font-size: 14px; }
+.knopfreihe.waagrecht { flex-direction: row; }
+.konto-kopf { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 14px; font-size: 18px; }
+.konto-kopf button { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12); color: #ddd; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; border-radius: 0; }
+.werte-raster { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.werte-raster div { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); padding: 8px 10px; }
+.werte-raster small { display: block; font-size: 11px; color: #9aa0a8; letter-spacing: .06em; text-transform: uppercase; }
+.werte-raster b { font-size: 20px; color: #ffb27a; font-variant-numeric: tabular-nums; font-weight: 600; }
+.untertitel { margin: 16px 0 6px; font-size: 12px; letter-spacing: .1em; color: #9aa0a8; text-transform: uppercase; }
+.runden-liste { display: grid; gap: 3px; font-size: 13px; font-variant-numeric: tabular-nums; max-height: 220px; overflow: auto; }
+.runden-liste div { display: grid; grid-template-columns: 110px 105px 60px 1fr; gap: 8px; padding: 4px 6px; background: rgba(255,255,255,.03); }
+.runden-liste .sieg { color: #9fe0a0; } .runden-liste .tod { color: #ff8a6a; }
+#ende-konto { margin: -4px 0 8px; font-size: 13px; }

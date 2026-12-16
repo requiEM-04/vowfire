@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vowfire</title>
-<link rel="stylesheet" href="stil.css?v=0.3">
+<link rel="stylesheet" href="stil.css?v=0.4">
 <link rel="icon" href="data:,">
 <script type="importmap">
 { "imports": {
@@ -45,8 +45,10 @@
       <button data-akt="stand">Schießstand</button>
       <button data-akt="einstellungen">Einstellungen</button>
       <button data-akt="steuerung">Steuerung</button>
+      <button data-akt="konto">Konto &amp; Werte</button>
       <button data-akt="leistung">Leistungstest</button>
     </div>
+    <div class="konto-zeile" id="konto-zeile">Gast · Werte werden nicht gespeichert</div>
     <div class="feld-reihe">
       <span>Bots</span>
       <div class="umschalter" id="schwierigkeit">
@@ -87,6 +89,32 @@
   </div>
 </div>
 
+<!-- Konto -->
+<div id="konto" class="schirm aus">
+  <div class="tafel breit">
+    <div class="titel">KONTO</div>
+    <div id="konto-aus">
+      <p class="leise">Dieselben Konten wie in der Quizbude und in Ashveil (Name und Passwort).</p>
+      <div class="konto-form">
+        <label>Name<input id="konto-name" maxlength="16" autocomplete="username" spellcheck="false"></label>
+        <label>Passwort<input id="konto-pw" type="password" maxlength="64" autocomplete="current-password"></label>
+      </div>
+      <div class="konto-fehler" id="konto-fehler"></div>
+      <div class="knopfreihe waagrecht">
+        <button id="konto-anmelden" class="gross">Anmelden</button>
+        <button id="konto-neu">Neues Konto</button>
+      </div>
+    </div>
+    <div id="konto-an" class="aus">
+      <div class="konto-kopf"><span id="konto-wer"></span><button id="konto-abmelden">Abmelden</button></div>
+      <div id="konto-werte" class="werte-raster"></div>
+      <div class="untertitel">Letzte Runden</div>
+      <div id="konto-runden" class="runden-liste"></div>
+    </div>
+    <button data-akt="zurueck">Zurück</button>
+  </div>
+</div>
+
 <!-- Einstellungen -->
 <div id="einstellungen" class="schirm aus">
   <div class="tafel breit">
@@ -121,6 +149,7 @@
   <div class="tafel">
     <div class="titel" id="ende-titel">GERÄUMT</div>
     <div id="ende-werte"></div>
+    <div id="ende-konto" class="leise"></div>
     <div class="knopfreihe">
       <button data-akt="neustart" class="gross" id="ende-neu">Neue Runde</button>
       <button data-akt="menue">Hauptmenü</button>
@@ -139,6 +168,6 @@
 
 <div id="laden" class="schirm"><div class="logo">VOWFIRE</div><div id="laden-text">Lädt …</div></div>
 
-<script type="module" src="src/main.js?v=0.3"></script>
+<script type="module" src="src/main.js?v=0.4"></script>
 </body>
 </html>

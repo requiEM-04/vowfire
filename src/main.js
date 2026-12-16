@@ -1,22 +1,23 @@
 // Vowfire – Hauptprogramm: Renderer, Schleife (fester Takt 1/120 s), Spielablauf
 import * as THREE from 'three';
-import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.3';
-import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.3';
-import { Welt } from './welt.js?v=0.3';
-import { ROHBAU, STAND } from './karte.js?v=0.3';
-import { Spieler, SP } from './spieler.js?v=0.3';
-import { Waffe } from './waffe.js?v=0.3';
-import { Effekte } from './effekte.js?v=0.3';
-import { Ton } from './ton.js?v=0.3';
-import { Bot } from './bots.js?v=0.3';
-import { Rebar } from './rebar.js?v=0.3';
-import { Hud } from './hud.js?v=0.3';
-import { modelleLaden } from './modelle.js?v=0.3';
-import { Menue } from './menue.js?v=0.3';
-import { Leistung } from './leistung.js?v=0.3';
+import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.4';
+import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.4';
+import { Welt } from './welt.js?v=0.4';
+import { ROHBAU, STAND } from './karte.js?v=0.4';
+import { Spieler, SP } from './spieler.js?v=0.4';
+import { Waffe } from './waffe.js?v=0.4';
+import { Effekte } from './effekte.js?v=0.4';
+import { Ton } from './ton.js?v=0.4';
+import { Bot } from './bots.js?v=0.4';
+import { Rebar } from './rebar.js?v=0.4';
+import { Hud } from './hud.js?v=0.4';
+import { modelleLaden } from './modelle.js?v=0.4';
+import { Menue } from './menue.js?v=0.4';
+import * as konto from './konto.js?v=0.4';
+import { Leistung } from './leistung.js?v=0.4';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-export const VERSION = 'v0.3';
+export const VERSION = 'v0.4';
 const TAKT = 1 / 120;
 const DEG = Math.PI / 180;
 const $ = (id) => document.getElementById(id);
@@ -123,7 +124,7 @@ class Spiel {
     this.waffe.neu(); this.rebar.neu();
     if (modus === 'raeumen') this.rebar.ulti = Math.min(7, this.rebar.ulti + 1);
     this.statistik = { schuesse: 0, treffer: 0, kopf: 0, kills: 0, erlitten: 0 };
-    this.rundenZeit = 0; this.todUhr = 0;
+    this.rundenZeit = 0; this.todUhr = 0; this.testBenutzt = false; this.gemeldet = false;
     $('tod').classList.add('aus'); $('ende').classList.add('aus');
     this.menue.alleZu(); $('hud').classList.remove('aus');
     ein.aktiv = true;
@@ -152,6 +153,7 @@ class Spiel {
   }
 
   spielerTot() {
+    this.rundeMelden(false);
     this.todUhr = 3; $('tod').classList.remove('aus');
     this.ton.spielen('bruch', { laut: 0.6 });
   }
@@ -164,8 +166,25 @@ class Spiel {
     const kq = s.treffer ? Math.round(s.kopf / s.treffer * 100) : 0;
     $('ende-werte').innerHTML = `<span>Zeit</span><span>${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}</span>
       <span>Trefferquote</span><span>${quote} %</span><span>Kopfschuss-Anteil</span><span>${kq} %</span>
-      <span>Erlittener Schaden</span><span>${Math.round(s.erlitten)}</span><span>Schwierigkeit</span><span>${E.schwierigkeit}</span>`;
+      <span>Erlittener Schaden</span><span>${Math.round(s.erlitten)}</span><span>Schwierigkeit</span><span>${{ leicht: 'Leicht', mittel: 'Mittel', schwer: 'Schwer' }[E.schwierigkeit]}</span>`;
     loslassen(); this.menue.zeigen('ende');
+    const k = $('ende-konto');
+    k.textContent = konto.angemeldet() ? (this.testBenutzt ? 'Mit Testtafel gespielt · nicht gespeichert' : 'Wird gespeichert …') : 'Als Gast gespielt · Konto im Hauptmenü';
+    this.rundeMelden(true).then((r) => {
+      if (!konto.angemeldet() || this.testBenutzt) return;
+      k.textContent = r ? (r.bestzeit ? 'Gespeichert · neue Bestzeit!' : 'Gespeichert') : 'Noch nicht gespeichert · wird später nachgeholt';
+    });
+  }
+
+  // Runde ans Konto melden (nur Räumen, nur angemeldet, nicht mit Testtafel)
+  async rundeMelden(sieg) {
+    if (this.modus !== 'raeumen' || this.gemeldet || this.testBenutzt || !konto.angemeldet()) return null;
+    this.gemeldet = true;
+    const s = this.statistik;
+    try {
+      return await konto.rundeMelden({ sieg, schwierigkeit: E.schwierigkeit, dauer: Math.round(this.rundenZeit * 100) / 100, kills: s.kills,
+        kopf: s.kopf, schuesse: s.schuesse, treffer: s.treffer, erlitten: Math.round(s.erlitten) });
+    } catch (e) { console.warn(e); return null; }
   }
 
   // ---------- Hilfen für Module ----------
@@ -324,7 +343,7 @@ class Spiel {
       if (this.todUhr <= 0) this.modusStart(this.modus, true);
       return;
     }
-    if (this.modus === 'raeumen') this.rundenZeit += dt;
+    if (this.modus === 'raeumen') { this.rundenZeit += dt; if (!this.testBenutzt) this.testBenutzt = Object.values(this.test).some(Boolean); }
     if (this.modus === 'leistung' && this.leistung.aktiv) this.leistung.tick(dt); else s.tick(dt, this);
     if (!this.leistung.aktiv && this.modus === 'leistung') return;
     this.waffe.tick(dt, s);
