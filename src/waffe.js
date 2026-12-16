@@ -1,9 +1,9 @@
 // Waffe des Spielers: Schießen (Muster, Streuung), Nachladen, Ziehen, Waffe als eigene Bildebene
 import * as THREE from 'three';
-import { ein, tasteFrisch } from './eingabe.js?v=0.4';
-import { HAUER } from './waffen_daten.js?v=0.4';
-import { klonen, teil } from './modelle.js?v=0.4';
-import { wackelFaktor, blitzFaktor, E } from './einstellungen.js?v=0.4';
+import { ein, tasteFrisch } from './eingabe.js?v=0.4.1';
+import { HAUER } from './waffen_daten.js?v=0.4.1';
+import { klonen, teil } from './modelle.js?v=0.4.1';
+import { wackelFaktor, blitzFaktor, E } from './einstellungen.js?v=0.4.1';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();

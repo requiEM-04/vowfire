@@ -1,5 +1,5 @@
 // Töne: alles selbst per Code erzeugt (keine fremden Dateien). Schichten, Hall, Begrenzer.
-import { E } from './einstellungen.js?v=0.4';
+import { E } from './einstellungen.js?v=0.4.1';
 
 const SR = 44100;
 
@@ -225,6 +225,7 @@ const REZEPTE = {
 
 // Hall-Impulsantwort für einen geschlossenen Betonraum
 function hallIR(ctx) {
+  const SR = ctx.sampleRate; // muss zur Abtastrate des Geräts passen, sonst lehnt der Faltungshall den Puffer ab
   const n = Math.floor(1.3 * SR), b = ctx.createBuffer(2, n, SR);
   for (let ch = 0; ch < 2; ch++) {
     const z = rauschen(n, 200 + ch), d = b.getChannelData(ch);
@@ -243,10 +244,17 @@ function hallIR(ctx) {
 export class Ton {
   constructor() { this.ctx = null; this.puffer = {}; this.schussStimmen = []; this.bereit = false; }
 
+  // Ton darf das Spiel nie aufhalten: scheitert der Start, läuft alles ohne Ton weiter
   starten() {
+    try { this.startenRoh(); } catch (e) { console.warn('Ton aus:', e); this.bereit = false; }
+  }
+
+  startenRoh() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    const ctx = this.ctx = new AC({ latencyHint: 'interactive' });
+    let ctx;
+    try { ctx = new AC({ latencyHint: 'interactive', sampleRate: SR }); } catch (e) { ctx = new AC({ latencyHint: 'interactive' }); }
+    this.ctx = ctx;
     this.haupt = ctx.createGain();
     const komp = ctx.createDynamicsCompressor(); komp.threshold.value = -10; komp.ratio.value = 3; komp.attack.value = 0.003; komp.release.value = 0.15;
     const begr = ctx.createDynamicsCompressor(); begr.threshold.value = -1.5; begr.knee.value = 0; begr.ratio.value = 20; begr.attack.value = 0.001; begr.release.value = 0.08;
