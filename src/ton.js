@@ -1,5 +1,5 @@
 // Töne: alles selbst per Code erzeugt (keine fremden Dateien). Schichten, Hall, Begrenzer.
-import { E } from './einstellungen.js?v=0.2';
+import { E } from './einstellungen.js?v=0.3';
 
 const SR = 44100;
 

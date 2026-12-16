@@ -1,10 +1,11 @@
 // Einstellungen: Werte, Speichern (localStorage "vowfire.einstellungen"), Standard
 const SCHLUESSEL = 'vowfire.einstellungen';
+const STAND_VERSION = 2;
 
 const reduziert = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const STANDARD = {
-  empfindlichkeit: 0.35,      // Grad pro Mauszählung * 1/0.022 -> wir nutzen "Spiel-Einheit" wie üblich: deg = counts * 0.022 * sens
+  empfindlichkeit: 1.0,       // Grad pro Mauszählung = 0,07 * Wert (übliche Umrechnung taktischer Shooter)
   zielEmpfindlichkeit: 1.0,   // Faktor beim Zielen
   sichtfeld: 100,             // horizontal, Grad
   kreuz: { farbe: '#7dff6a', laenge: 6, abstand: 4, dicke: 2, punkt: false, umriss: true, dynamisch: true },
@@ -30,6 +31,7 @@ export function laden() {
   try {
     const s = JSON.parse(localStorage.getItem(SCHLUESSEL) || 'null');
     if (s && typeof s === 'object') {
+      if ((s.version || 1) < 2 && s.empfindlichkeit === 0.35) delete s.empfindlichkeit; // alter Standard -> neuer Standard
       for (const k of Object.keys(STANDARD)) {
         if (s[k] === undefined) continue;
         if (typeof STANDARD[k] === 'object') Object.assign(E[k], s[k]);
@@ -40,7 +42,7 @@ export function laden() {
 }
 
 export function speichern() {
-  try { localStorage.setItem(SCHLUESSEL, JSON.stringify(E)); } catch (_) { /* egal */ }
+  try { localStorage.setItem(SCHLUESSEL, JSON.stringify({ ...E, version: STAND_VERSION })); } catch (_) { /* egal */ }
 }
 
 export function zuruecksetzen() {

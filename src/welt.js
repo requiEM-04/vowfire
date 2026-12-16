@@ -247,7 +247,7 @@ export class Welt {
     return !this.strahl(a, d, L - 0.05);
   }
 
-  colliderEntfernen(c) { c.aktiv = false; if (c.mesh) { c.mesh.parent && c.mesh.parent.remove(c.mesh); } }
+  colliderEntfernen(c) { c.aktiv = false; if (c.mesh) { c.mesh.parent && c.mesh.parent.remove(c.mesh); } this.aufAenderung && this.aufAenderung(); }
 
   colliderHinzu(c) { c.id = this.collider.length + 1000; c.aktiv = true; this.collider.push(c); return c; }
 

@@ -1,8 +1,8 @@
 // Rebar, Kampfingenieurin: C Schnellbeton, Q Ankerbolzen, E Klopfprobe, X Abriss (Ulti)
 import * as THREE from 'three';
-import { tasteFrisch } from './eingabe.js?v=0.2';
-import { klonen } from './modelle.js?v=0.2';
-import { boxGeo } from './welt.js?v=0.2';
+import { tasteFrisch } from './eingabe.js?v=0.3';
+import { klonen } from './modelle.js?v=0.3';
+import { boxGeo } from './welt.js?v=0.3';
 
 export const REBAR = {
   beton: { ladungen: 2, nachladen: 20, breite: 2.4, hoehe: 1.1, tiefe: 0.5, hp: 600, dauer: 25, wurf: 13 },
@@ -133,6 +133,7 @@ export class Rebar {
       const breit = k < 1 ? 0.3 + 0.7 * Math.min(1, k * 1.6) + Math.sin(k * Math.PI * 3) * 0.04 * (1 - k) : 1;
       b.mesh.scale.set(breit, Math.max(0.02, auf), breit);
       b.c.max[1] = b.c.min[1] + B.hoehe * Math.min(1, auf);
+      if (b.t < 0.7) sp.schattenNeu(1);
       if (b.t < 1.4 && Math.random() < dt * 40) {
         const p = new THREE.Vector3(b.c.min[0] + Math.random() * b.bx, b.c.max[1], b.c.min[2] + Math.random() * b.bz);
         sp.effekte.teilchen({ p, v: new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.9 + Math.random() * 0.6, (Math.random() - 0.5) * 0.4), leben: 1.1, g: -0.3, groesse: 0.25, wachs: 0.7, farbe: [0.92, 0.93, 0.95], alpha: 0.32, zieh: 1.2 });

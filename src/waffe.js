@@ -1,9 +1,9 @@
 // Waffe des Spielers: Schießen (Muster, Streuung), Nachladen, Ziehen, Waffe als eigene Bildebene
 import * as THREE from 'three';
-import { ein, tasteFrisch } from './eingabe.js?v=0.2';
-import { HAUER } from './waffen_daten.js?v=0.2';
-import { klonen, teil } from './modelle.js?v=0.2';
-import { wackelFaktor, blitzFaktor, E } from './einstellungen.js?v=0.2';
+import { ein, tasteFrisch } from './eingabe.js?v=0.3';
+import { HAUER } from './waffen_daten.js?v=0.3';
+import { klonen, teil } from './modelle.js?v=0.3';
+import { wackelFaktor, blitzFaktor, E } from './einstellungen.js?v=0.3';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
@@ -110,6 +110,7 @@ export class Waffe {
     }
     if (this.zustand === 'nachladen') this.nachladeTon();
 
+    if (this.autoNachladen > 0) { this.autoNachladen -= dt; if (this.autoNachladen <= 0 && this.zustand === 'bereit' && this.mag === 0) this.nachladenStart(); }
     if (spiel.faehigkeitAktiv()) return;
     if (tasteFrisch('nachladen') && this.zustand === 'bereit' && this.mag < this.w.magazin && (this.reserve > 0 || spiel.test.unendlich)) this.nachladenStart();
 
@@ -179,7 +180,7 @@ export class Waffe {
     this.vmLicht.intensity = 3 * bf;
     // Licht in der Welt
     const mw = this.muendungWelt();
-    spiel.effekte.licht(mw, 0xffb066, 6, 7, 0.05);
+    spiel.effekte.licht(mw, 0xffb066, 1.4, 3.2, 0.04);
     // Hülse
     const aw = this.auswurfWelt();
     const rechts = V.set(1, 0, 0).applyQuaternion(spiel.kamera.quaternion);
@@ -189,7 +190,7 @@ export class Waffe {
     spiel.ton.spielen('schuss', { laut: 0.95, hall: 0.55 });
     spiel.geraeusch(sp.pos, 40, 'schuss');
     spiel.statistik.schuesse++;
-    if (this.mag === 0 && (this.reserve > 0 || spiel.test.unendlich)) setTimeout(() => { if (this.zustand === 'bereit' && this.mag === 0) this.nachladenStart(); }, 220);
+    if (this.mag === 0 && (this.reserve > 0 || spiel.test.unendlich)) this.autoNachladen = 0.22;
   }
 
   muendungWelt() {
