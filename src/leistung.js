@@ -1,8 +1,8 @@
 // Leistungstest: feste Kamerafahrt durch den Rohbau mit Schüssen, Schnellbeton und Sprengung.
 // Misst Bilder pro Sekunde, 1-%-Tief, schlechtestes Bild, JS-Zeit, Draw Calls und Dreiecke.
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.4.3';
-import { ein } from './eingabe.js?v=0.4.3';
+import { E } from './einstellungen.js?v=0.4.4';
+import { ein } from './eingabe.js?v=0.4.4';
 
 const DAUER = 24;        // Sekunden gemessen
 const VORLAUF = 2;       // Sekunden Aufwärmen (nicht gemessen)
@@ -113,6 +113,7 @@ export class Leistung {
     const schnittFps = n / (summe / 1000);
     const schlimm = b.slice(0, Math.max(1, Math.floor(n / 100)));
     const tief1 = 1000 / (schlimm.reduce((a, x) => a + x, 0) / schlimm.length);
+    const mitte = b[Math.floor(n / 2)] || 16.7, hz = [30, 60, 75, 90, 120, 144, 165, 240].reduce((a, x) => (Math.abs(1000 / x - mitte) < Math.abs(1000 / a - mitte) ? x : a), 60);
     const js = this.jsZeiten.reduce((a, x) => a + x, 0) / n;
     let gpu = 'unbekannt';
     try { const gl = r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch (e) { /* egal */ }
@@ -120,7 +121,7 @@ export class Leistung {
     this.ergebnis = {
       fps: Math.round(schnittFps), tief1: Math.round(tief1), schlechtestesMs: Math.round(b[0] * 10) / 10,
       jsMs: Math.round(js * 100) / 100, calls: Math.round(this.calls / this.proben), dreiecke: Math.round(this.dreiecke / this.proben),
-      haenger: this.haenger.length, haengerListe: this.haenger.slice().sort((a, b) => b.ms - a.ms).slice(0, 4),
+      hz, amLimit: schnittFps >= hz * 0.93, haenger: this.haenger.length, haengerListe: this.haenger.slice().sort((a, b) => b.ms - a.ms).slice(0, 4),
       grafik: E.grafik, aufloesung: `${groesse.x}×${groesse.y}`, gpu, bilder: n, version: sp.version,
     };
     try { localStorage.setItem('vowfire.leistung', JSON.stringify({ ...this.ergebnis, zeit: Date.now() })); } catch (e) { /* egal */ }
@@ -130,8 +131,9 @@ export class Leistung {
 
   urteil(e) {
     if (e.haenger > 3) return 'Ruckler – bitte Screenshot schicken.';
-    if (e.tief1 >= 60 && e.fps >= 100) return 'Sehr gut – läuft flüssig.';
-    if (e.tief1 >= 45 && e.fps >= 60) return 'Gut – spielbar ohne Ruckler.';
+    if (e.amLimit && e.tief1 >= e.hz * 0.5) return `Sehr gut – läuft am Limit deines Bildschirms (${e.hz} Hz).`;
+    if (e.amLimit) return `Gut – am Bildschirm-Limit (${e.hz} Hz), einzelne kleine Ruckler.`;
+    if (e.fps >= 60 && e.tief1 >= 40) return 'Gut – spielbar ohne Ruckler.';
     if (e.fps >= 45) return 'Knapp – Grafik eine Stufe runter empfohlen.';
     return 'Zu langsam – Grafik auf Leicht stellen.';
   }
@@ -141,7 +143,7 @@ export class Leistung {
     sp.ende = true; ein.aktiv = false;
     const stufe = { leicht: 'Leicht', mittel: 'Mittel', hoch: 'Hoch' }[e.grafik] || e.grafik;
     $('ende-titel').textContent = 'LEISTUNGSTEST';
-    $('ende-werte').innerHTML = `<span>Bilder/s (Schnitt)</span><span>${e.fps}</span>
+    $('ende-werte').innerHTML = `<span>Bilder/s (Schnitt)</span><span>${e.fps}${e.amLimit ? ` (Bildschirm ${e.hz} Hz)` : ''}</span>
       <span>1 % Tief</span><span>${e.tief1}</span><span>Schlechtestes Bild</span><span>${e.schlechtestesMs} ms</span>
       <span>Hänger über 50 ms</span><span class="klein">${e.haenger}${e.haengerListe.length ? ' · ' + e.haengerListe.map((h) => `${h.ms} ms bei ${h.t} s (${h.was})`).join(', ') : ''}</span>
       <span>Spiel-Rechenzeit je Bild</span><span>${e.jsMs} ms</span><span>Draw Calls</span><span>${e.calls}</span>
