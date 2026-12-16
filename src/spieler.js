@@ -1,6 +1,6 @@
 // Spieler: Kapsel-Bewegung (eigene Kollision gegen Kartenblöcke), Augenhöhe, Schritte
 import * as THREE from 'three';
-import { taste, tasteFrisch } from './eingabe.js?v=0.4.2';
+import { taste, tasteFrisch } from './eingabe.js?v=0.4.3';
 
 export const SP = {
   radius: 0.35, hoehe: 1.8, hoeheGeduckt: 1.3,
@@ -41,7 +41,7 @@ export class Spieler {
     if (ziel < this.duck) {
       const d = this.welt.decke(this.pos.x, this.pos.z, SP.radius * 0.9, this.pos.y);
       if (d - this.pos.y < SP.hoehe) { /* bleibt geduckt */ } else this.duck = Math.max(0, this.duck - dt * 8);
-    } else this.duck = Math.min(1, this.duck + dt * 9);
+    } else if (ziel > this.duck) this.duck = Math.min(1, this.duck + dt * 9);
 
     // Wunschrichtung
     let fx = 0, fz = 0;

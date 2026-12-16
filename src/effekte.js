@@ -1,6 +1,6 @@
 // Effekte aus festen Pools: Teilchen (Staub, Funken, Dampf), Brocken, Hülsen, Leuchtspuren, Einschusslöcher, Lichter
 import * as THREE from 'three';
-import { blitzFaktor } from './einstellungen.js?v=0.4.2';
+import { blitzFaktor } from './einstellungen.js?v=0.4.3';
 
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), S = new THREE.Vector3(1, 1, 1);
 
