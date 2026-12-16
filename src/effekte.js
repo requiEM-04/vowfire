@@ -1,6 +1,6 @@
 // Effekte aus festen Pools: Teilchen (Staub, Funken, Dampf), Brocken, Hülsen, Leuchtspuren, Einschusslöcher, Lichter
 import * as THREE from 'three';
-import { blitzFaktor } from './einstellungen.js?v=0.2';
+import { blitzFaktor } from './einstellungen.js?v=0.3';
 
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), S = new THREE.Vector3(1, 1, 1);
 
@@ -52,7 +52,7 @@ export class Effekte {
     // ---- Brocken (instanziert) ----
     this.BN = 260;
     this.brocken = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9 }), this.BN);
-    this.brocken.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.brocken.castShadow = true; this.brocken.frustumCulled = false;
+    this.brocken.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.brocken.castShadow = false; this.brocken.frustumCulled = false;
     this.b = Array.from({ length: this.BN }, () => ({ leben: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), s: 0.05, ruhe: false }));
     this.bNext = 0;
     const weiss = new THREE.Color(1, 1, 1); for (let i = 0; i < this.BN; i++) { this.brocken.setColorAt(i, weiss); this.brocken.setMatrixAt(i, M4.makeScale(0, 0, 0)); }
@@ -148,7 +148,7 @@ export class Effekte {
         const v = new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 1.2, (Math.random() - 0.5) * 2).add(N.clone().multiplyScalar(1.4)).normalize().multiplyScalar(4 + Math.random() * 6);
         this.funke(p, v, 0.15 + Math.random() * 0.25);
       }
-      this.licht(p.clone().add(N.clone().multiplyScalar(0.2)), 0xffc080, 2.5, 3, 0.05);
+      this.licht(p.clone().add(N.clone().multiplyScalar(0.2)), 0xffc080, 0.8, 1.8, 0.04);
       this.teilchen({ p, v: N.clone().multiplyScalar(0.4), leben: 0.35, groesse: 0.12, wachs: 0.4, farbe: [0.5, 0.5, 0.5], alpha: 0.35 });
     } else {
       for (let i = 0; i < 5; i++) {

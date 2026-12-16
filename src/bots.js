@@ -1,6 +1,6 @@
 // Bots: Wache, Bemerken (Sicht/Gehör), Gefecht aus Deckung, Suchen. Kein Schummeln: nur Gesehenes/Gehörtes.
 import * as THREE from 'three';
-import { klonen, teil, eigeneMaterialien } from './modelle.js?v=0.2';
+import { klonen, teil, eigeneMaterialien } from './modelle.js?v=0.3';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3();
@@ -34,6 +34,13 @@ export function strahlKapsel(o, d, a, b, r) {
 }
 
 const BOT_FARBE = 0xb0122b;
+const BODEN_GEO = new THREE.CircleGeometry(0.55, 24);
+const BODEN_MAT = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.45)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+})();
 
 export class Bot {
   constructor(spiel, opt) {
@@ -44,6 +51,8 @@ export class Bot {
     this.start = opt.pos;
     this.wurzel = new THREE.Group(); spiel.szene.add(this.wurzel);
     this.modell = klonen('bot'); eigeneMaterialien(this.modell); this.wurzel.add(this.modell);
+    this.modell.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    this.schatten = new THREE.Mesh(BODEN_GEO, BODEN_MAT); this.schatten.rotation.x = -Math.PI / 2; this.schatten.position.y = 0.02; this.schatten.renderOrder = 1; this.wurzel.add(this.schatten);
     this.p = {}; for (const n of ['becken', 'rumpf', 'kopf', 'bein_L', 'bein_R', 'knie_L', 'knie_R', 'arm_L', 'arm_R']) this.p[n] = teil(this.modell, n);
     this.ruheRumpf = this.p.rumpf.position.clone(); this.ruheBecken = this.p.becken.position.clone();
     if (this.puppe) this.modell.traverse((o) => { if (o.isMesh && o.material.name === 'Bot_Rot') o.material.color.setHex(0x9a5a3a); });
@@ -74,7 +83,7 @@ export class Bot {
     this.lauf = 0; this.zuck = 0; this.zuckRi = 1; this.schrittWeg = 0;
     this.wahrTakt = Math.random() * 0.1; this.festsitz = 0; this.altPos = this.pos.clone();
     this.wartet = zufall(0.5, 2);
-    this.wurzel.visible = true; this.wurzel.rotation.set(0, 0, 0); this.wurzel.scale.set(1, 1, 1);
+    this.wurzel.visible = true; this.wurzel.rotation.set(0, 0, 0); this.wurzel.scale.set(1, 1, 1); if (this.schatten) this.schatten.visible = true;
     this.tempo = 0;
     this.aktualisieren(0);
   }
@@ -397,6 +406,7 @@ export class Bot {
     if (this.tot) {
       const k = Math.min(1, this.todZeit / 0.55);
       const e = k * k * (3 - 2 * k);
+      this.schatten.visible = false;
       w.rotation.x = -e * Math.PI / 2 * Math.cos(this.todRi || 0) * 0.95;
       w.rotation.z = e * Math.PI / 2 * Math.sin(this.todRi || 0) * 0.95;
       if (this.todZeit > 4.3) { const s = Math.max(0, 1 - (this.todZeit - 4.3) / 0.7); w.position.y -= (1 - s) * 0.4; if (s <= 0) { w.visible = false; this.weg = true; } }

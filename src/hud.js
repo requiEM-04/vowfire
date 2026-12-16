@@ -1,8 +1,11 @@
 // HUD: Fadenkreuz, Treffermarken, Richtungsbögen, Leben, Munition, Fähigkeiten, Meldungen, Schadenszahlen
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.2';
+import { E } from './einstellungen.js?v=0.3';
 
-const $ = (id) => document.getElementById(id);
+const CACHE = {};
+const $ = (id) => CACHE[id] || (CACHE[id] = document.getElementById(id));
+function text(el, t) { t = String(t); if (el._t !== t) { el._t = t; el.textContent = t; } }
+function stil(el, k, v) { const key = '_s' + k; if (el[key] !== v) { el[key] = v; el.style[k] = v; } }
 
 const SYMBOLE = {
   beton: '<svg viewBox="0 0 26 26"><path d="M3 20h20v3H3z M6 13h14v6H6z" fill="#e8e6e1"/><path d="M8 12c0-3 2-5 5-5s5 2 5 5" stroke="#ffb27a" stroke-width="2" fill="none"/></svg>',
@@ -84,7 +87,7 @@ export class Hud {
     const sp = this.spiel, s = sp.spieler, w = sp.waffe;
     // Fadenkreuz (beim Zielen ausgeblendet, Rotpunkt übernimmt)
     const aus = w.streuung(s);
-    this.kreuz.style.opacity = w.zielen > 0.6 || sp.rebar.aktiv() ? 0 : 1;
+    stil(this.kreuz, 'opacity', w.zielen > 0.6 || sp.rebar.aktiv() ? '0' : '1');
     const key = Math.round(aus * 4);
     if (key !== this.letzteAusbreitung) { this.letzteAusbreitung = key; this.kreuzZeichnen(Math.min(22, aus * 3.2)); }
     // Treffermarke
@@ -100,34 +103,34 @@ export class Hud {
       z.el.style.opacity = Math.min(1, z.t * 3);
     }
     // Leben
-    $('leben-zahl').textContent = Math.ceil(s.leben);
-    $('leben-balken').style.width = s.leben + '%';
-    $('leben-balken').style.background = s.leben < 35 ? '#ff5a4a' : '#e9e6df';
-    $('vignette').style.opacity = s.leben < 40 ? (1 - s.leben / 40) * 0.9 : 0;
+    text($('leben-zahl'), Math.ceil(s.leben));
+    stil($('leben-balken'), 'width', s.leben + '%');
+    stil($('leben-balken'), 'background', s.leben < 35 ? '#ff5a4a' : '#e9e6df');
+    stil($('vignette'), 'opacity', String(s.leben < 40 ? Math.round((1 - s.leben / 40) * 90) / 100 : 0));
     // Munition
-    const mag = $('muni-mag'); mag.textContent = w.mag; mag.classList.toggle('leer', w.mag <= 5);
-    $('muni-res').textContent = sp.test.unendlich ? ' / ∞' : ' / ' + w.reserve;
-    $('nachlade-hinweis').textContent = w.zustand === 'nachladen' ? 'NACHLADEN' : (w.mag === 0 && w.reserve === 0 ? 'KEINE MUNITION' : '');
+    const mag = $('muni-mag'); text(mag, w.mag); if (mag._leer !== (w.mag <= 5)) { mag._leer = w.mag <= 5; mag.classList.toggle('leer', mag._leer); }
+    text($('muni-res'), sp.test.unendlich ? ' / ∞' : ' / ' + w.reserve);
+    text($('nachlade-hinweis'), w.zustand === 'nachladen' ? 'NACHLADEN' : (w.mag === 0 && w.reserve === 0 ? 'KEINE MUNITION' : ''));
     // Fähigkeiten
     const st = sp.rebar.status();
     this.slot('beton', st.beton.ladungen > 0, st.beton.ladungen > 0 ? 0 : 1 - st.beton.anteil, st.beton.ladungen > 0 ? '' : Math.ceil(st.beton.rest));
-    const lad = this.slots.beton.querySelectorAll('.ladungen i'); lad.forEach((el, i) => el.classList.toggle('leer', i >= st.beton.ladungen));
+    if (this._lad !== st.beton.ladungen) { this._lad = st.beton.ladungen; this.slots.beton.querySelectorAll('.ladungen i').forEach((el, i) => el.classList.toggle('leer', i >= st.beton.ladungen)); }
     this.slot('anker', st.anker.rest <= 0, st.anker.rest > 0 ? 1 - st.anker.anteil : 0, st.anker.rest > 0 ? Math.ceil(st.anker.rest) : '');
     this.slot('klopf', st.klopf.rest <= 0, st.klopf.rest > 0 ? 1 - st.klopf.anteil : 0, st.klopf.rest > 0 ? Math.ceil(st.klopf.rest) : '');
     const voll = st.abriss.punkte >= st.abriss.max;
     this.slot('abriss', voll, 0, '');
-    this.slots.abriss.querySelectorAll('.ulti-rauten i').forEach((el, i) => el.classList.toggle('voll', i < st.abriss.punkte));
+    if (this._ulti !== st.abriss.punkte) { this._ulti = st.abriss.punkte; this.slots.abriss.querySelectorAll('.ulti-rauten i').forEach((el, i) => el.classList.toggle('voll', i < st.abriss.punkte)); }
     // Runde
     if (sp.modus === 'raeumen') {
-      const t = sp.rundenZeit; $('runde-zeit').textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-      const rest = sp.bots.filter((b) => !b.tot).length; $('runde-gegner').textContent = `${rest} GEGNER`;
-    } else { $('runde-zeit').textContent = 'SCHIESSSTAND'; $('runde-gegner').textContent = ''; }
+      const t = sp.rundenZeit; text($('runde-zeit'), `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`);
+      let rest = 0; for (const b of sp.bots) if (!b.tot) rest++; text($('runde-gegner'), `${rest} GEGNER`);
+    } else { text($('runde-zeit'), sp.modus === 'leistung' ? 'LEISTUNGSTEST ' + Math.max(0, Math.ceil(26 - (sp.leistung.t || 0))) + ' s' : 'SCHIESSSTAND'); text($('runde-gegner'), ''); }
   }
 
   slot(k, bereit, abkling, zeit) {
-    const d = this.slots[k]; d.classList.toggle('bereit', bereit);
-    const a = d.querySelector('.abkling'); a.style.height = (abkling * 100) + '%';
-    const z = d.querySelector('.zeit'); const t = String(zeit); if (z.textContent !== t) z.textContent = t;
+    const d = this.slots[k]; if (d._b !== bereit) { d._b = bereit; d.classList.toggle('bereit', bereit); }
+    d._a ||= d.querySelector('.abkling'); d._z ||= d.querySelector('.zeit');
+    stil(d._a, 'height', Math.round(abkling * 1000) / 10 + '%'); text(d._z, zeit);
   }
 
   leeren() {

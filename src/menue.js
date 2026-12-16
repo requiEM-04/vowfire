@@ -1,9 +1,9 @@
 // Menüs: Hauptmenü, Pause, Einstellungen, Steuerung, Rundenende, Testtafel, Helden-Vorschau
 import * as THREE from 'three';
-import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.2';
-import { ein, fangen } from './eingabe.js?v=0.2';
-import { klonen } from './modelle.js?v=0.2';
-import { HAUER } from './waffen_daten.js?v=0.2';
+import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.3';
+import { ein, fangen } from './eingabe.js?v=0.3';
+import { klonen } from './modelle.js?v=0.3';
+import { HAUER } from './waffen_daten.js?v=0.3';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,7 +21,7 @@ export class Menue {
     this.schwierigkeitZeigen();
     document.querySelectorAll('.reiter button').forEach((b) => b.addEventListener('click', () => { this.reiter = b.dataset.reiter; this.einstBauen(); }));
     $('fang-hinweis').addEventListener('click', () => { $('fang-hinweis').classList.add('aus'); fangen(); });
-    $('leinwand').addEventListener('click', () => { if (this.spiel.modus !== 'menue' && !ein.gefangen && !this.spiel.ende && !SCHIRME.some((s) => this.offen(s))) fangen(); });
+    $('leinwand').addEventListener('click', () => { if (this.spiel.modus !== 'menue' && this.spiel.modus !== 'leistung' && !ein.gefangen && !this.spiel.ende && !SCHIRME.some((s) => this.offen(s))) fangen(); });
     addEventListener('keydown', (e) => { if (e.code === 'F2') { e.preventDefault(); this.testtafel(); } });
     this.vorschauBauen();
   }
@@ -36,10 +36,12 @@ export class Menue {
     const sp = this.spiel; sp.ton.starten();
     if (a === 'spielen') sp.modusStart('raeumen');
     else if (a === 'stand') sp.modusStart('stand');
+    else if (a === 'leistung') sp.leistung.start();
     else if (a === 'einstellungen') { this.zurueckZu = this.offen('pause') ? 'pause' : 'menue'; this.zeigen('einstellungen'); this.einstBauen(); }
     else if (a === 'steuerung') { this.zurueckZu = 'menue'; this.zeigen('steuerung'); }
     else if (a === 'zurueck') { speichern(); this.zeigen(this.zurueckZu); }
     else if (a === 'weiter') sp.weiter();
+    else if (a === 'neustart' && sp.modus === 'leistung') sp.leistung.start();
     else if (a === 'neustart') sp.modusStart(sp.modus === 'menue' ? 'raeumen' : sp.modus);
     else if (a === 'menue') sp.zumMenue();
   }
@@ -60,7 +62,11 @@ export class Menue {
       zeile(titel, u);
     };
     if (this.reiter === 'maus') {
-      regler('Maus-Empfindlichkeit', 0.05, 2, 0.01, () => E.empfindlichkeit, (v) => { E.empfindlichkeit = v; }, (v) => `${v.toFixed(2)} · ${cmPro360(v).toFixed(1)} cm/360°`);
+      regler('Maus-Empfindlichkeit', 0.05, 5, 0.01, () => E.empfindlichkeit, (v) => { E.empfindlichkeit = v; }, (v) => `${v.toFixed(3)} · ${cmPro360(v).toFixed(1)} cm/360°`);
+      const feld = document.createElement('input'); feld.type = 'number'; feld.min = 0.01; feld.max = 10; feld.step = 0.001; feld.value = E.empfindlichkeit;
+      feld.style.cssText = 'width:110px;background:#222428;color:#eee;border:1px solid rgba(255,255,255,.15);padding:4px;border-radius:0';
+      feld.addEventListener('change', () => { const v = parseFloat(feld.value); if (v > 0) { E.empfindlichkeit = v; speichern(); this.einstBauen(); } });
+      zeile('Genauen Wert eingeben', feld);
       regler('Zielen-Empfindlichkeit', 0.3, 1.5, 0.01, () => E.zielEmpfindlichkeit, (v) => { E.zielEmpfindlichkeit = v; }, (v) => `× ${v.toFixed(2)}`);
       regler('Sichtfeld (horizontal)', 80, 110, 1, () => E.sichtfeld, (v) => { E.sichtfeld = v; }, (v) => `${v}°`);
       wahl('Schadenszahlen', [[true, 'An'], [false, 'Aus']], () => E.zahlen, (v) => { E.zahlen = v; });

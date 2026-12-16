@@ -13,7 +13,7 @@ for f in os.listdir(os.path.join(W, 'assets')):
     if f.endswith('.glb'): assets[f[:-4]] = base64.b64encode(open(os.path.join(W, 'assets', f), 'rb').read()).decode()
 html = lies('index.html')
 css = lies('stil.css')
-html = html.replace('<link rel="stylesheet" href="stil.css?v=0.2">', '<style>\n' + css + '\n</style>')
+html = html.replace('<link rel="stylesheet" href="stil.css?v=0.3">', '<style>\n' + css + '\n</style>')
 html = re.sub(r'<script type="importmap">.*?</script>\n', '', html, flags=re.S)
 def js_json(o): return json.dumps(o).replace('</', '<\\/')
 boot = '''<script>window.__VW_ASSETS = ''' + js_json(assets) + ''';</script>
@@ -44,6 +44,6 @@ boot = '''<script>window.__VW_ASSETS = ''' + js_json(assets) + ''';</script>
   import(laden('src/main.js')).catch(function (e) { document.getElementById('laden-text').textContent = 'Fehler: ' + e.message; });
 })();
 </script>'''
-html = html.replace('<script type="module" src="src/main.js?v=0.2"></script>', boot)
+html = html.replace('<script type="module" src="src/main.js?v=0.3"></script>', boot)
 open(AUS, 'w', encoding='utf-8').write(html)
 print('OK', AUS, round(os.path.getsize(AUS) / 1e6, 2), 'MB')

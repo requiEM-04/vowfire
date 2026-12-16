@@ -117,6 +117,7 @@ button { font: inherit; color: inherit; cursor: pointer; border-radius: 0; }
 #tod small { font-size: 15px; letter-spacing: .2em; color: #bbb; margin-top: 10px; font-weight: 400; }
 #fang-hinweis { position: fixed; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.35); cursor: pointer; }
 #ende-werte { display: grid; grid-template-columns: 1fr auto; gap: 6px 40px; font-size: 17px; margin: 6px 0 12px; }
+#ende-werte .klein { font-size: 12px; max-width: 340px; text-align: right; }
 #ende-werte span:nth-child(even) { color: #ffb27a; text-align: right; font-variant-numeric: tabular-nums; }
 #ende-titel { font-size: 26px; color: #fff; letter-spacing: .2em; }
 

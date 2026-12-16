@@ -1,5 +1,5 @@
 // Eingabe: Tasten nach e.code, Maus roh, Pointer Lock mit Rückfall, Browser-Kürzel
-import { E } from './einstellungen.js?v=0.2';
+import { E } from './einstellungen.js?v=0.3';
 
 export const ein = {
   gedrueckt: new Set(),
@@ -37,9 +37,14 @@ export function eingabeStarten(canvas) {
   });
   addEventListener('mouseup', (e) => { ein.maus[e.button] = false; });
   addEventListener('contextmenu', (e) => e.preventDefault());
+  let letzteDx = 0, letzteDy = 0;
   addEventListener('mousemove', (e) => {
     if (!ein.gefangen) return;
-    ein.dx += e.movementX; ein.dy += e.movementY;
+    const mx = e.movementX, my = e.movementY;
+    // Ausreißer: plötzlicher Riesensprung ohne Vorlauf -> verwerfen (kein "Herumspringen" der Kamera)
+    if ((Math.abs(mx) > 300 && Math.abs(mx) > Math.abs(letzteDx) * 8 + 60) || (Math.abs(my) > 300 && Math.abs(my) > Math.abs(letzteDy) * 8 + 60)) { letzteDx = letzteDy = 0; return; }
+    letzteDx = mx; letzteDy = my;
+    ein.dx += mx; ein.dy += my;
   });
   document.addEventListener('pointerlockchange', () => {
     ein.gefangen = document.pointerLockElement === leinwand;
