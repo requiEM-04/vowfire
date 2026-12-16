@@ -201,11 +201,12 @@ def bot():
                  box('antenne', (0.11,-0.08,1.86), (0.015,0.015,0.08), mj, 0.004)], 'kopf')
     set_origin(head, (0,0,1.6)); par(head, torso)
     for s, nm in ((-1,'L'),(1,'R')):
-        leg = join([capsule('ob', (s*0.12,0,0.93), (s*0.12,0.02,0.55), 0.09, mc),
-                    capsule('ub', (s*0.12,0.02,0.52), (s*0.12,0,0.12), 0.075, md),
-                    box('knie', (s*0.12,0.09,0.53), (0.12,0.06,0.12), mj, 0.02),
-                    box('fuss', (s*0.12,0.06,0.04), (0.13,0.28,0.08), mj, 0.02)], 'bein_'+nm)
-        set_origin(leg, (s*0.12,0,0.95)); par(leg, root)
+        ober = join([capsule('ob', (s*0.12,0,0.93), (s*0.12,0.0,0.56), 0.09, mc),
+                     box('knie', (s*0.12,0.085,0.53), (0.12,0.06,0.12), mj, 0.02)], 'bein_'+nm)
+        set_origin(ober, (s*0.12,0,0.95)); par(ober, root)
+        unter = join([capsule('ub', (s*0.12,0,0.5), (s*0.12,0,0.12), 0.075, md),
+                      box('fuss', (s*0.12,0.06,0.04), (0.13,0.28,0.08), mj, 0.02)], 'knie_'+nm)
+        set_origin(unter, (s*0.12,0,0.52)); par(unter, ober)
         # Arme in Halteposition (Gewehr vorn)
         sh = Vector((s*0.3,0,1.45))
         el = Vector((s*0.24,0.22,1.25))

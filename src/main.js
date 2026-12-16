@@ -1,21 +1,21 @@
 // Vowfire – Hauptprogramm: Renderer, Schleife (fester Takt 1/120 s), Spielablauf
 import * as THREE from 'three';
-import { E, laden as einstLaden, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.1';
-import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.1';
-import { Welt } from './welt.js?v=0.1';
-import { ROHBAU, STAND } from './karte.js?v=0.1';
-import { Spieler, SP } from './spieler.js?v=0.1';
-import { Waffe } from './waffe.js?v=0.1';
-import { Effekte } from './effekte.js?v=0.1';
-import { Ton } from './ton.js?v=0.1';
-import { Bot } from './bots.js?v=0.1';
-import { Rebar } from './rebar.js?v=0.1';
-import { Hud } from './hud.js?v=0.1';
-import { modelleLaden } from './modelle.js?v=0.1';
-import { Menue } from './menue.js?v=0.1';
+import { E, laden as einstLaden, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.2';
+import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.2';
+import { Welt } from './welt.js?v=0.2';
+import { ROHBAU, STAND } from './karte.js?v=0.2';
+import { Spieler, SP } from './spieler.js?v=0.2';
+import { Waffe } from './waffe.js?v=0.2';
+import { Effekte } from './effekte.js?v=0.2';
+import { Ton } from './ton.js?v=0.2';
+import { Bot } from './bots.js?v=0.2';
+import { Rebar } from './rebar.js?v=0.2';
+import { Hud } from './hud.js?v=0.2';
+import { modelleLaden } from './modelle.js?v=0.2';
+import { Menue } from './menue.js?v=0.2';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-export const VERSION = 'v0.1';
+export const VERSION = 'v0.2';
 const TAKT = 1 / 120;
 const DEG = Math.PI / 180;
 const $ = (id) => document.getElementById(id);
@@ -85,7 +85,8 @@ class Spiel {
 
   grafikAnwenden() {
     const g = E.grafik, dpr = devicePixelRatio || 1;
-    this.renderer.setPixelRatio(g === 'leicht' ? Math.min(dpr, 0.85) : g === 'mittel' ? Math.min(dpr, 1.25) : Math.min(dpr, 2));
+    this.renderer.setPixelRatio(g === 'leicht' ? Math.min(dpr, 0.75) : g === 'mittel' ? Math.min(dpr, 1) : Math.min(dpr, 2));
+    this.sonne.shadow.radius = g === 'hoch' ? 3 : 2;
     this.sonne.castShadow = g !== 'leicht';
     const groesse = g === 'hoch' ? 4096 : 2048;
     if (this.sonne.shadow.mapSize.x !== groesse) { this.sonne.shadow.mapSize.set(groesse, groesse); if (this.sonne.shadow.map) { this.sonne.shadow.map.dispose(); this.sonne.shadow.map = null; } }
@@ -193,7 +194,7 @@ class Spiel {
 
   trefferMelden(zone, tot, schaden, pos, bot) {
     this.hud.treffer(tot ? 'kill' : zone);
-    this.hud.zahl(schaden, zone === 'kopf', pos);
+    this.hud.zahl(schaden, zone === 'kopf', pos, bot);
     if (zone === 'kopf') this.ton.spielen('kopf', { laut: 0.8, streu: 0.02 }); else this.ton.spielen('trefferBot', { laut: 0.7 });
     if (tot) {
       setTimeout(() => this.ton.spielen('kill', { laut: 0.75, streu: 0 }), 40);
@@ -220,7 +221,15 @@ class Spiel {
     this.effekte.licht(mund, 0xffb066, 4, 6, 0.05);
     const dist = mund.distanceTo(this.spieler.pos);
     this.ton.spielen('schuss', { pos: mund, laut: 0.85, ref: 4, tief: dist > 8 ? Math.max(900, 9000 * 8 / dist) : undefined, hall: 0.7 });
-    if (zone) s.treffer(zone === 'kopf' ? schaden * 2.2 : schaden, bot.pos, this);
+    // knapp vorbei: Knall und Zischen am Ohr, damit man merkt, dass man beschossen wird
+    if (!zone && !s.tot) {
+      const a = this.augePos(), t = (a.x - mund.x) * dir.x + (a.y - mund.y) * dir.y + (a.z - mund.z) * dir.z;
+      if (t > 1 && t < maxT) {
+        const n = mund.clone().addScaledVector(dir, t), d = n.distanceTo(a);
+        if (d < 1.8) { this.ton.spielen('vorbei', { pos: n, laut: 0.8 * (1 - d / 2.2), ref: 1, hall: 0.05 }); this.kameraRuck(0.004); }
+      }
+    }
+    if (zone) s.treffer(zone === 'kopf' ? schaden * 1.8 : schaden, bot.pos, this);
     else if (welt) {
       if (dist < 45) this.effekte.einschlag(punkt, welt.normale, welt.c.stoff, welt.c);
       if (punkt.distanceTo(this.spieler.pos) < 12) this.ton.spielen(welt.c.stoff === 'metall' ? 'einschlagMetall' : 'einschlagBeton', { pos: punkt, laut: 0.5, hall: 0.15 });
@@ -236,9 +245,10 @@ class Spiel {
     for (const b of this.bots) {
       const k = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat);
       const r = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.43, 4, 8), mat);
-      const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.77, 4, 6), mat);
-      const rr = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.77, 4, 6), mat);
-      const g = [k, r, l, rr]; g.forEach((m) => { m.visible = false; m.renderOrder = 30; this.szene.add(m); this.zonenHelfer.push(m); });
+      const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.38, 4, 6), mat);
+      const rr = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.38, 4, 6), mat);
+      const ul = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.4, 4, 6), mat), ur = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.4, 4, 6), mat);
+      const g = [k, r, l, rr, ul, ur]; g.forEach((m) => { m.visible = false; m.renderOrder = 30; this.szene.add(m); this.zonenHelfer.push(m); });
       b.helfer = g;
     }
   }
@@ -249,7 +259,7 @@ class Spiel {
       if (!an) continue;
       const z = b.zonen();
       b.helfer[0].position.copy(z.kopf);
-      for (const [m, a, c] of [[b.helfer[1], z.r0, z.r1], [b.helfer[2], z.bl0, z.bl1], [b.helfer[3], z.br0, z.br1]]) {
+      for (const [m, a, c] of [[b.helfer[1], z.r0, z.r1], [b.helfer[2], z.bl0, z.bl1], [b.helfer[3], z.br0, z.br1], [b.helfer[4], z.kl0, z.kl1], [b.helfer[5], z.kr0, z.kr1]]) {
         m.position.copy(a).add(c).multiplyScalar(0.5); m.lookAt(c); m.rotateX(Math.PI / 2);
       }
     }
@@ -261,6 +271,7 @@ class Spiel {
     let dt = Math.min(0.1, (jetzt - this.letzte) / 1000); this.letzte = jetzt;
     if (this.festDt) dt = this.festDt;
     this.menue.bild(dt);
+    this.fpsZaehlen(jetzt);
     const spielt = this.modus !== 'menue' && !this.pausiert && !this.ende;
     let ticks = 0;
     if (spielt) {
@@ -275,6 +286,16 @@ class Spiel {
     }
     this.bild(dt, ticks);
     bildEnde(ticks > 0 || !spielt);
+  }
+
+  fpsZaehlen(jetzt) {
+    this.fpsBilder = (this.fpsBilder || 0) + 1;
+    if (!this.fpsStart) this.fpsStart = jetzt;
+    if (jetzt - this.fpsStart >= 500) {
+      const fps = this.fpsBilder * 1000 / (jetzt - this.fpsStart); this.fpsBilder = 0; this.fpsStart = jetzt;
+      const el = $('fps'); el.classList.toggle('aus', !E.fpsZeigen || this.modus === 'menue');
+      if (E.fpsZeigen) el.textContent = Math.round(fps) + ' B/s';
+    }
   }
 
   tick(dt) {

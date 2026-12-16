@@ -1,9 +1,9 @@
 // Waffe des Spielers: Schießen (Muster, Streuung), Nachladen, Ziehen, Waffe als eigene Bildebene
 import * as THREE from 'three';
-import { ein, tasteFrisch } from './eingabe.js?v=0.1';
-import { HAUER } from './waffen_daten.js?v=0.1';
-import { klonen, teil } from './modelle.js?v=0.1';
-import { wackelFaktor, blitzFaktor, E } from './einstellungen.js?v=0.1';
+import { ein, tasteFrisch } from './eingabe.js?v=0.2';
+import { HAUER } from './waffen_daten.js?v=0.2';
+import { klonen, teil } from './modelle.js?v=0.2';
+import { wackelFaktor, blitzFaktor, E } from './einstellungen.js?v=0.2';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
@@ -78,7 +78,7 @@ export class Waffe {
 
     this.federZ = new Feder(220, 22); this.federNick = new Feder(170, 16); this.federRoll = new Feder(120, 12); this.federX = new Feder(150, 16);
     this.sway = { x: 0, y: 0 }; this.bob = 0; this.vsZeit = 9;
-    this.ruhe = new THREE.Vector3(0.19, -0.205, -0.5);
+    this.ruhe = new THREE.Vector3(0.2, -0.215, -0.53);
     this.zielPos = new THREE.Vector3(0, -0.1005, -0.24);
     this.zeigen = true;
   }
@@ -169,7 +169,7 @@ export class Waffe {
     // Bildebene
     this.federZ.stoss(1.3); this.federNick.stoss(1.0 + Math.random() * 0.3); this.federRoll.stoss((Math.random() - 0.3) * 1.6); this.federX.stoss((Math.random() - 0.5) * 0.4);
     this.vsZeit = 0;
-    this.blitz.visible = true; this.blitzZeit = Math.random() < 0.5 ? 1 : 2;
+    this.blitz.visible = true; this.blitzZeit = 0.025 + Math.random() * 0.02;
     const f = Math.floor(Math.random() * 4);
     this.blitzVorn.material.map = this.blitzTex[f]; this.blitzVorn.material.needsUpdate = true;
     const bf = blitzFaktor();
@@ -244,7 +244,7 @@ export class Waffe {
     this.punkt.position.set(0, 0, -0.6);
     this.punkt.visible = zielK > 0.85 && this.zustand !== 'nachladen';
     // Blitz nur 1-2 Bilder
-    if (this.blitz.visible) { this.blitzZeit--; if (this.blitzZeit < 0) { this.blitz.visible = false; } }
+    if (this.blitz.visible) { this.blitzZeit -= dt; if (this.blitzZeit <= 0) this.blitz.visible = false; }
     this.vmLicht.intensity *= Math.exp(-dt * 40);
     // Sichtfeld der Bildebene
     this.kamera.fov = 58 - zielK * 10; this.kamera.updateProjectionMatrix();

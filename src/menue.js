@@ -1,9 +1,9 @@
 // Menüs: Hauptmenü, Pause, Einstellungen, Steuerung, Rundenende, Testtafel, Helden-Vorschau
 import * as THREE from 'three';
-import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.1';
-import { ein, fangen } from './eingabe.js?v=0.1';
-import { klonen } from './modelle.js?v=0.1';
-import { HAUER } from './waffen_daten.js?v=0.1';
+import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.2';
+import { ein, fangen } from './eingabe.js?v=0.2';
+import { klonen } from './modelle.js?v=0.2';
+import { HAUER } from './waffen_daten.js?v=0.2';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const $ = (id) => document.getElementById(id);
@@ -85,6 +85,7 @@ export class Menue {
       wahl('Grafikstufe', [['leicht', 'Leicht'], ['mittel', 'Mittel'], ['hoch', 'Hoch']], () => E.grafik, (v) => { E.grafik = v; });
       wahl('Blitze', [['voll', 'Voll'], ['gedaempft', 'Gedämpft']], () => E.blitze, (v) => { E.blitze = v; });
       wahl('Wackeln', [['voll', 'Voll'], ['halb', 'Halb'], ['aus', 'Aus']], () => E.wackeln, (v) => { E.wackeln = v; });
+      wahl('Bilder/s anzeigen', [[true, 'An'], [false, 'Aus']], () => E.fpsZeigen, (v) => { E.fpsZeigen = v; });
       const leise = document.createElement('p'); leise.className = 'leise'; leise.textContent = 'Wackeln betrifft Kamera-Ruck, Rückstoß-Wackeln und Treffer-Ruck. Blitze gedämpft halbiert Mündungsfeuer und Lichtblitze.'; box.append(leise);
     } else if (this.reiter === 'tasten') {
       for (const [akt, name] of Object.entries(TASTEN_NAMEN)) {

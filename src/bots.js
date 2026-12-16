@@ -1,14 +1,14 @@
 // Bots: Wache, Bemerken (Sicht/Gehör), Gefecht aus Deckung, Suchen. Kein Schummeln: nur Gesehenes/Gehörtes.
 import * as THREE from 'three';
-import { klonen, teil, eigeneMaterialien } from './modelle.js?v=0.1';
+import { klonen, teil, eigeneMaterialien } from './modelle.js?v=0.2';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3();
 
 export const SCHWIERIGKEIT = {
-  leicht: { reak: [0.5, 0.7], streu: 5.0, schaden: 9, wechsel: 4, bewegtSchiessen: false, salve: [3, 4], pause: [1.5, 2.6], tempo: 3.6, kegel: 50 },
-  mittel: { reak: [0.35, 0.48], streu: 3.4, schaden: 12, wechsel: 3, bewegtSchiessen: true, salve: [3, 6], pause: [1.0, 2.0], tempo: 4.2, kegel: 55 },
-  schwer: { reak: [0.25, 0.32], streu: 2.2, schaden: 16, wechsel: 2, bewegtSchiessen: true, salve: [4, 7], pause: [0.7, 1.4], tempo: 4.6, kegel: 60 },
+  leicht: { reak: [0.5, 0.7], streu: 4.0, schaden: 8, wechsel: 4, bewegtSchiessen: true, salve: [3, 4], pause: [1.5, 2.6], tempo: 3.6, kegel: 50 },
+  mittel: { reak: [0.35, 0.48], streu: 3.4, schaden: 10, wechsel: 3, bewegtSchiessen: true, salve: [3, 6], pause: [1.0, 2.0], tempo: 4.2, kegel: 55 },
+  schwer: { reak: [0.25, 0.32], streu: 2.2, schaden: 13, wechsel: 2, bewegtSchiessen: true, salve: [4, 7], pause: [0.7, 1.4], tempo: 4.6, kegel: 60 },
 };
 
 function zufall(a, b) { return a + Math.random() * (b - a); }
@@ -44,7 +44,7 @@ export class Bot {
     this.start = opt.pos;
     this.wurzel = new THREE.Group(); spiel.szene.add(this.wurzel);
     this.modell = klonen('bot'); eigeneMaterialien(this.modell); this.wurzel.add(this.modell);
-    this.p = {}; for (const n of ['becken', 'rumpf', 'kopf', 'bein_L', 'bein_R', 'arm_L', 'arm_R']) this.p[n] = teil(this.modell, n);
+    this.p = {}; for (const n of ['becken', 'rumpf', 'kopf', 'bein_L', 'bein_R', 'knie_L', 'knie_R', 'arm_L', 'arm_R']) this.p[n] = teil(this.modell, n);
     this.ruheRumpf = this.p.rumpf.position.clone(); this.ruheBecken = this.p.becken.position.clone();
     if (this.puppe) this.modell.traverse((o) => { if (o.isMesh && o.material.name === 'Bot_Rot') o.material.color.setHex(0x9a5a3a); });
     // Waffe in der Hand
@@ -88,9 +88,11 @@ export class Bot {
     const m = this.modell; m.updateMatrixWorld(true);
     const kopf = this.p.kopf.localToWorld(new THREE.Vector3(0, 0.12, 0.0));
     const r0 = this.p.rumpf.localToWorld(new THREE.Vector3(0, 0.05, 0)), r1 = this.p.rumpf.localToWorld(new THREE.Vector3(0, 0.48, 0));
-    const bl0 = this.p.bein_L.localToWorld(new THREE.Vector3(0, -0.05, 0)), bl1 = this.p.bein_L.localToWorld(new THREE.Vector3(0, -0.82, 0));
-    const br0 = this.p.bein_R.localToWorld(new THREE.Vector3(0, -0.05, 0)), br1 = this.p.bein_R.localToWorld(new THREE.Vector3(0, -0.82, 0));
-    return { kopf, r0, r1, bl0, bl1, br0, br1 };
+    const bl0 = this.p.bein_L.localToWorld(new THREE.Vector3(0, -0.04, 0)), bl1 = this.p.bein_L.localToWorld(new THREE.Vector3(0, -0.42, 0));
+    const br0 = this.p.bein_R.localToWorld(new THREE.Vector3(0, -0.04, 0)), br1 = this.p.bein_R.localToWorld(new THREE.Vector3(0, -0.42, 0));
+    const kl0 = this.p.knie_L.localToWorld(new THREE.Vector3(0, -0.02, 0)), kl1 = this.p.knie_L.localToWorld(new THREE.Vector3(0, -0.42, 0));
+    const kr0 = this.p.knie_R.localToWorld(new THREE.Vector3(0, -0.02, 0)), kr1 = this.p.knie_R.localToWorld(new THREE.Vector3(0, -0.42, 0));
+    return { kopf, r0, r1, bl0, bl1, br0, br1, kl0, kl1, kr0, kr1 };
   }
 
   strahl(o, d, maxT) {
@@ -101,7 +103,7 @@ export class Bot {
     const z = this.zonen(); let best = maxT, zone = null;
     const tk = strahlKugel(o, d, z.kopf, 0.17); if (tk >= 0 && tk < best) { best = tk; zone = 'kopf'; }
     const tr = strahlKapsel(o, d, z.r0, z.r1, 0.27); if (tr >= 0 && tr < best) { best = tr; zone = 'rumpf'; }
-    for (const [a, b] of [[z.bl0, z.bl1], [z.br0, z.br1]]) { const t = strahlKapsel(o, d, a, b, 0.12); if (t >= 0 && t < best) { best = t; zone = 'beine'; } }
+    for (const [a, b, r] of [[z.bl0, z.bl1, 0.12], [z.br0, z.br1, 0.12], [z.kl0, z.kl1, 0.1], [z.kr0, z.kr1, 0.1]]) { const t = strahlKapsel(o, d, a, b, r); if (t >= 0 && t < best) { best = t; zone = 'beine'; } }
     return zone ? { t: best, zone, ziel: this } : null;
   }
 
@@ -132,11 +134,12 @@ export class Bot {
     if (this.tot || this.puppe || this.taub > 0) return;
     const d = pos.distanceTo(this.pos); if (d > radius) return;
     const fehler = 0.5 + d / radius * 3;
+    if (this.zustand === 'alarm' && this.wissen.letzte && this.wissen.letzte.distanceTo(pos) > 3) this.pfad = null;
     this.wissen.letzte = pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * fehler, 0, (Math.random() - 0.5) * fehler));
     this.wissen.zeit = this.spiel.zeit;
     if (this.zustand === 'wache' || this.zustand === 'suchen') {
       if (art === 'schuss' || art === 'hammer' || art === 'explosion') this.gefechtStart();
-      else { this.zustand = 'alarm'; this.pfad = null; this.phaseZeit = 0; }
+      else { this.zustand = 'alarm'; this.pfad = null; this.phaseZeit = 0; this.spiel.ton.spielen('einrasten', { pos: this.pos, laut: 0.25, tonhoehe: 0.8, hall: 0.1 }); }
     }
   }
 
@@ -167,7 +170,7 @@ export class Bot {
         if (this.zustand !== 'gefecht') this.gefechtStart();
       }
     } else {
-      this.sichtZeit = Math.max(0, this.sichtZeit - dt * 2); this.reakBedarf = null;
+      this.sichtZeit = Math.max(0, this.sichtZeit - dt * 2); this.reakBedarf = null; this.zielZeit = 0;
       if (this.sichtZeit === 0) this.erkannt = false;
     }
   }
@@ -268,7 +271,7 @@ export class Bot {
     } else if (this.zustand === 'alarm') {
       // hingehen und nachsehen
       this.duckZiel = 0;
-      if (!this.pfad || this.phaseZeit < dt * 1.5) this.pfadZu(this.wissen.letzte);
+      if (!this.pfad) this.pfadZu(this.wissen.letzte);
       if (!nurStehen && this.laufen(dt, 2.8)) { this.zustand = 'suchen'; this.phaseZeit = 0; }
       if (this.wissen.letzte && this.phaseZeit < 0.8) this.blickAuf(this.wissen.letzte);
     } else if (this.zustand === 'suchen') {
@@ -404,7 +407,10 @@ export class Bot {
     this.lauf += dt * (4 + this.tempo * 2.2);
     const sw = Math.sin(this.lauf) * 0.6 * v;
     const du = this.duck;
-    this.p.bein_L.rotation.x = sw - du * 1.1; this.p.bein_R.rotation.x = -sw + du * 0.35;
+    const kL = Math.max(0, -Math.sin(this.lauf)) * 0.9 * v, kR = Math.max(0, Math.sin(this.lauf)) * 0.9 * v;
+    this.p.bein_L.rotation.x = sw * (1 - du) + du * 1.2; this.p.knie_L.rotation.x = -kL * (1 - du) - du * 2.02;
+    this.p.bein_R.rotation.x = -sw * (1 - du) - du * 0.1; this.p.knie_R.rotation.x = -kR * (1 - du) - du * 1.47;
+    this.p.arm_L.rotation.x = Math.sin(this.lauf) * 0.05 * v; this.p.arm_R.rotation.x = -Math.sin(this.lauf) * 0.05 * v;
     this.p.becken.position.y = this.ruheBecken.y - du * 0.42;
     this.p.rumpf.position.y = this.ruheRumpf.y - du * 0.42 + Math.abs(Math.cos(this.lauf)) * 0.03 * v;
     // Oberkörper zielt

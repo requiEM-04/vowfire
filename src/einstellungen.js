@@ -14,6 +14,7 @@ export const STANDARD = {
   grafik: 'mittel',
   schwierigkeit: 'mittel',
   zahlen: true,
+  fpsZeigen: false,
   tasten: {
     vor: 'KeyW', zurueck: 'KeyS', links: 'KeyA', rechts: 'KeyD',
     springen: 'Space', ducken: 'ControlLeft', leise: 'ShiftLeft',
