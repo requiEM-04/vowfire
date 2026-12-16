@@ -326,12 +326,13 @@ export function kreisRechteck(x, z, r, c) {
 }
 
 export function strahlBox(o, d, mn, mx, maxT) {
+  // ohne Hilfs-Arrays: läuft für jeden Strahl gegen jeden Block, darf keinen Müll erzeugen
   let tE = 0, tA = maxT, nAchse = -1, nVz = 0;
-  const O = [o.x, o.y, o.z], D = [d.x, d.y, d.z];
   for (let a = 0; a < 3; a++) {
-    if (Math.abs(D[a]) < 1e-12) { if (O[a] < mn[a] || O[a] > mx[a]) return null; continue; }
-    const inv = 1 / D[a];
-    let t1 = (mn[a] - O[a]) * inv, t2 = (mx[a] - O[a]) * inv, vz = -1;
+    const O = a === 0 ? o.x : a === 1 ? o.y : o.z, D = a === 0 ? d.x : a === 1 ? d.y : d.z;
+    if (Math.abs(D) < 1e-12) { if (O < mn[a] || O > mx[a]) return null; continue; }
+    const inv = 1 / D;
+    let t1 = (mn[a] - O) * inv, t2 = (mx[a] - O) * inv, vz = -1;
     if (t1 > t2) { const s = t1; t1 = t2; t2 = s; vz = 1; }
     if (t1 > tE) { tE = t1; nAchse = a; nVz = vz; }
     if (t2 < tA) tA = t2;
