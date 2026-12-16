@@ -1,8 +1,8 @@
 // Leistungstest: feste Kamerafahrt durch den Rohbau mit Schüssen, Schnellbeton und Sprengung.
 // Misst Bilder pro Sekunde, 1-%-Tief, schlechtestes Bild, JS-Zeit, Draw Calls und Dreiecke.
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.4.1';
-import { ein } from './eingabe.js?v=0.4.1';
+import { E } from './einstellungen.js?v=0.4.3';
+import { ein } from './eingabe.js?v=0.4.3';
 
 const DAUER = 24;        // Sekunden gemessen
 const VORLAUF = 2;       // Sekunden Aufwärmen (nicht gemessen)
@@ -43,7 +43,7 @@ export class Leistung {
     sp.modusStart('leistung', true);
     this.strecke();
     this.aktiv = true; this.t = 0; this.weg = 0; this.ablauf = 0; this.feuerBis = 0;
-    this.bilder = []; this.jsZeiten = []; this.calls = 0; this.dreiecke = 0; this.proben = 0;
+    this.bilder = []; this.jsZeiten = []; this.haenger = []; this.ereignis = 'Fahrt'; this.calls = 0; this.dreiecke = 0; this.proben = 0;
     this._p = new THREE.Vector3(); this._q = new THREE.Vector3(); this._r = new THREE.Vector3();
     const p = this.punktBei(0, this._p); sp.spieler.setzen(p.x, p.z, 0);
     sp.hud.meldung('Leistungstest läuft · Esc bricht ab');
@@ -71,6 +71,7 @@ export class Leistung {
     // Ereignisse
     while (this.ablauf < ABLAUF.length && this.t >= ABLAUF[this.ablauf][0]) {
       const [, art, dauer] = ABLAUF[this.ablauf++];
+      this.ereignis = { feuer: 'Schüsse', beton: 'Beton', klopf: 'Klopfprobe', spreng: 'Sprengung' }[art];
       if (art === 'feuer') this.feuerBis = this.t + dauer;
       else if (art === 'beton') ein.frisch.add(E.tasten.beton);
       else if (art === 'klopf') ein.frisch.add(E.tasten.klopf);
@@ -101,6 +102,7 @@ export class Leistung {
     if (!this.aktiv || this.t < VORLAUF) return;
     const info = this.spiel.renderer.info.render;
     this.bilder.push(bildMs); this.jsZeiten.push(jsMs);
+    if (bildMs > 50) this.haenger.push({ t: Math.round((this.t - VORLAUF) * 10) / 10, ms: Math.round(bildMs), was: this.ereignis });
     this.calls += info.calls; this.dreiecke += info.triangles; this.proben++;
   }
 
@@ -118,6 +120,7 @@ export class Leistung {
     this.ergebnis = {
       fps: Math.round(schnittFps), tief1: Math.round(tief1), schlechtestesMs: Math.round(b[0] * 10) / 10,
       jsMs: Math.round(js * 100) / 100, calls: Math.round(this.calls / this.proben), dreiecke: Math.round(this.dreiecke / this.proben),
+      haenger: this.haenger.length, haengerListe: this.haenger.slice().sort((a, b) => b.ms - a.ms).slice(0, 4),
       grafik: E.grafik, aufloesung: `${groesse.x}×${groesse.y}`, gpu, bilder: n, version: sp.version,
     };
     try { localStorage.setItem('vowfire.leistung', JSON.stringify({ ...this.ergebnis, zeit: Date.now() })); } catch (e) { /* egal */ }
@@ -126,6 +129,7 @@ export class Leistung {
   }
 
   urteil(e) {
+    if (e.haenger > 3) return 'Ruckler – bitte Screenshot schicken.';
     if (e.tief1 >= 60 && e.fps >= 100) return 'Sehr gut – läuft flüssig.';
     if (e.tief1 >= 45 && e.fps >= 60) return 'Gut – spielbar ohne Ruckler.';
     if (e.fps >= 45) return 'Knapp – Grafik eine Stufe runter empfohlen.';
@@ -139,6 +143,7 @@ export class Leistung {
     $('ende-titel').textContent = 'LEISTUNGSTEST';
     $('ende-werte').innerHTML = `<span>Bilder/s (Schnitt)</span><span>${e.fps}</span>
       <span>1 % Tief</span><span>${e.tief1}</span><span>Schlechtestes Bild</span><span>${e.schlechtestesMs} ms</span>
+      <span>Hänger über 50 ms</span><span class="klein">${e.haenger}${e.haengerListe.length ? ' · ' + e.haengerListe.map((h) => `${h.ms} ms bei ${h.t} s (${h.was})`).join(', ') : ''}</span>
       <span>Spiel-Rechenzeit je Bild</span><span>${e.jsMs} ms</span><span>Draw Calls</span><span>${e.calls}</span>
       <span>Dreiecke</span><span>${e.dreiecke.toLocaleString('de-DE')}</span><span>Grafik · Auflösung</span><span>${stufe} · ${e.aufloesung}</span>
       <span>Grafikchip</span><span class="klein">${String(e.gpu).replace(/[<>&]/g, '')}</span>

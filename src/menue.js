@@ -1,10 +1,10 @@
 // Menüs: Hauptmenü, Pause, Einstellungen, Steuerung, Rundenende, Testtafel, Helden-Vorschau
 import * as THREE from 'three';
-import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.4.1';
-import { ein, fangen } from './eingabe.js?v=0.4.1';
-import { klonen } from './modelle.js?v=0.4.1';
-import { HAUER } from './waffen_daten.js?v=0.4.1';
-import * as konto from './konto.js?v=0.4.1';
+import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.4.3';
+import { ein, fangen } from './eingabe.js?v=0.4.3';
+import { klonen } from './modelle.js?v=0.4.3';
+import { HAUER } from './waffen_daten.js?v=0.4.3';
+import * as konto from './konto.js?v=0.4.3';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const $ = (id) => document.getElementById(id);

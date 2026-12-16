@@ -1,6 +1,6 @@
 // Bots: Wache, Bemerken (Sicht/Gehör), Gefecht aus Deckung, Suchen. Kein Schummeln: nur Gesehenes/Gehörtes.
 import * as THREE from 'three';
-import { klonen, teil, eigeneMaterialien } from './modelle.js?v=0.4.1';
+import { klonen, teil, eigeneMaterialien } from './modelle.js?v=0.4.3';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3();

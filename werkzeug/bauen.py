@@ -13,7 +13,7 @@ for f in os.listdir(os.path.join(W, 'assets')):
     if f.endswith('.glb'): assets[f[:-4]] = base64.b64encode(open(os.path.join(W, 'assets', f), 'rb').read()).decode()
 html = lies('index.html')
 css = lies('stil.css')
-html = html.replace('<link rel="stylesheet" href="stil.css?v=0.4.1">', '<style>\n' + css + '\n</style>')
+html = html.replace('<link rel="stylesheet" href="stil.css?v=0.4.3">', '<style>\n' + css + '\n</style>')
 html = re.sub(r'<script type="importmap">.*?</script>\n', '', html, flags=re.S)
 def js_json(o): return json.dumps(o).replace('</', '<\\/')
 boot = '''<script>window.__VW_ASSETS = ''' + js_json(assets) + ''';</script>
@@ -47,6 +47,6 @@ boot = '''<script>window.__VW_ASSETS = ''' + js_json(assets) + ''';</script>
 sb = lies('vendor/supabase.js')
 assert '</script' not in sb.lower()
 boot = '<script type="text/plain" id="vw-supabase">' + sb + '</script>\n' + boot
-html = html.replace('<script type="module" src="src/main.js?v=0.4.1"></script>', boot)
+html = html.replace('<script type="module" src="src/main.js?v=0.4.3"></script>', boot)
 open(AUS, 'w', encoding='utf-8').write(html)
 print('OK', AUS, round(os.path.getsize(AUS) / 1e6, 2), 'MB')

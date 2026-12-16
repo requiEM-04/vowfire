@@ -1,23 +1,23 @@
 // Vowfire – Hauptprogramm: Renderer, Schleife (fester Takt 1/120 s), Spielablauf
 import * as THREE from 'three';
-import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.4.1';
-import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.4.1';
-import { Welt } from './welt.js?v=0.4.1';
-import { ROHBAU, STAND } from './karte.js?v=0.4.1';
-import { Spieler, SP } from './spieler.js?v=0.4.1';
-import { Waffe } from './waffe.js?v=0.4.1';
-import { Effekte } from './effekte.js?v=0.4.1';
-import { Ton } from './ton.js?v=0.4.1';
-import { Bot } from './bots.js?v=0.4.1';
-import { Rebar } from './rebar.js?v=0.4.1';
-import { Hud } from './hud.js?v=0.4.1';
-import { modelleLaden } from './modelle.js?v=0.4.1';
-import { Menue } from './menue.js?v=0.4.1';
-import * as konto from './konto.js?v=0.4.1';
-import { Leistung } from './leistung.js?v=0.4.1';
+import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.4.3';
+import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.4.3';
+import { Welt } from './welt.js?v=0.4.3';
+import { ROHBAU, STAND } from './karte.js?v=0.4.3';
+import { Spieler, SP } from './spieler.js?v=0.4.3';
+import { Waffe } from './waffe.js?v=0.4.3';
+import { Effekte } from './effekte.js?v=0.4.3';
+import { Ton } from './ton.js?v=0.4.3';
+import { Bot } from './bots.js?v=0.4.3';
+import { Rebar } from './rebar.js?v=0.4.3';
+import { Hud } from './hud.js?v=0.4.3';
+import { modelleLaden, klonen } from './modelle.js?v=0.4.3';
+import { Menue } from './menue.js?v=0.4.3';
+import * as konto from './konto.js?v=0.4.3';
+import { Leistung } from './leistung.js?v=0.4.3';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-export const VERSION = 'v0.4.1';
+export const VERSION = 'v0.4.3';
 const TAKT = 1 / 120;
 const DEG = Math.PI / 180;
 const $ = (id) => document.getElementById(id);
@@ -73,7 +73,10 @@ class Spiel {
     this.grafikAnwenden();
     this.zonenHelfer = [];
     // Shader vorwärmen (einmal alles zeichnen)
-    this.welt.bauen(ROHBAU); this.renderer.compile(this.szene, this.kamera); this.renderer.compile(this.waffe.szene, this.waffe.kamera);
+    this.welt.bauen(ROHBAU); this.lichtFuer(ROHBAU);
+    $('laden-text').textContent = 'Grafik vorbereiten …';
+    await new Promise((r) => requestAnimationFrame(r));
+    this.vorwaermen();
     $('version').textContent = 'VOWFIRE ' + VERSION + ' · GRAUBOX';
     $('laden').classList.add('aus');
     window.__vw = this; this.ein = ein; this.festDt = 0; this.schritte = 0;
@@ -81,6 +84,42 @@ class Spiel {
     else if (PARAM.has('ohnefang')) { ein.gefangen = true; this.modusStart(PARAM.get('modus') === 'stand' ? 'stand' : 'raeumen', true); }
     this.letzte = performance.now(); this.rest = 0;
     requestAnimationFrame((t) => this.schleife(t));
+  }
+
+  // Alles, was im Spiel erst später auftaucht (Effekte, Werkzeuge, Bots, Beton, Ladung), einmal wirklich zeichnen,
+  // solange der Ladebildschirm davor liegt. Manche Grafiktreiber (Windows/D3D11) übersetzen Shader erst beim ersten
+  // Zeichnen; ohne Vorwärmen hängt dann der erste Schuss, die erste Sprengung usw. bis zu über einer Sekunde.
+  vorwaermen() {
+    const sz = this.szene, k = this.kamera, r = this.renderer, e = this.effekte;
+    const sp = ROHBAU.spieler.pos, y = this.welt.boden(sp[0], sp[1], 0.3, ROHBAU.decke - 1) + 1.6;
+    k.position.set(sp[0], y, sp[1]); k.rotation.set(0, ROHBAU.spieler.blick, 0); k.updateMatrixWorld();
+    const vor = new THREE.Vector3(0, 0, -1).applyQuaternion(k.quaternion), p = k.position.clone().addScaledVector(vor, 3);
+    // zusätzliche Dinge vor die Kamera
+    const extra = new THREE.Group();
+    const bot = klonen('bot'); bot.position.copy(p).add(new THREE.Vector3(0, -1.6, 0)); extra.add(bot);
+    for (const n of ['sprengladung', 'kartusche', 'hauer']) { const m = klonen(n); m.position.copy(p); extra.add(m); }
+    const block = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.rebar.betonMat); block.position.copy(p); block.castShadow = block.receiveShadow = true; extra.add(block);
+    sz.add(extra);
+    // Effekte auslösen
+    const n = [-vor.x, -vor.y, -vor.z];
+    e.einschlag(p.clone(), n, 'beton', null); e.einschlag(p.clone(), n, 'metall', null);
+    e.spur(k.position.clone(), p.clone()); e.funke(p, new THREE.Vector3(1, 1, 0), 0.3); e.huelse(p.clone(), new THREE.Vector3(0, 1, 0));
+    e.brockenWurf(p.clone(), new THREE.Vector3(0, 1, 0), 0.1, 0x999999);
+    e.teilchen({ p: p.clone(), v: new THREE.Vector3(), leben: 1, g: 0, groesse: 0.5, wachs: 0, farbe: [1, 1, 1], alpha: 0.5, zieh: 0 });
+    e.licht(p.clone(), 0xffa040, 2, 6, 0.2); e.ringStart(p.clone().add(new THREE.Vector3(0, -1.5, 0)), 3);
+    e.tick(0.001);
+    // Versteckte Dinge kurz sichtbar und ohne Sichtfeld-Prüfung
+    const vorher = [];
+    for (const welt of [sz, this.waffe.szene]) welt.traverse((o) => { vorher.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    for (const b of this.rebar.bloecke || []) b.mesh.visible = true;
+    r.compile(sz, k); r.compile(this.waffe.szene, this.waffe.kamera);
+    for (let i = 0; i < 2; i++) {
+      r.shadowMap.needsUpdate = true; r.clear(); r.render(sz, k); r.clearDepth(); r.render(this.waffe.szene, this.waffe.kamera);
+    }
+    r.getContext().finish();
+    for (const [o, v, f] of vorher) { o.visible = v; o.frustumCulled = f; }
+    sz.remove(extra); block.geometry.dispose();
+    e.leeren(); this.schattenNeu();
   }
 
   groesse() {
