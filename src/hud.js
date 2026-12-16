@@ -1,6 +1,6 @@
 // HUD: Fadenkreuz, Treffermarken, Richtungsbögen, Leben, Munition, Fähigkeiten, Meldungen, Schadenszahlen
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.1';
+import { E } from './einstellungen.js?v=0.2';
 
 const $ = (id) => document.getElementById(id);
 
@@ -59,11 +59,14 @@ export class Hud {
     $('richtung').appendChild(el); this.boegen.push({ el, t: 1.2 });
   }
 
-  zahl(wert, kopf, weltPos) {
+  zahl(wert, kopf, weltPos, ziel) {
     if (!E.zahlen) return;
+    // Treffer auf dasselbe Ziel kurz hintereinander zusammenzählen statt stapeln
+    const alt = ziel && this.zahlen.find((z) => z.ziel === ziel && z.t > 0.45);
+    if (alt) { alt.wert += wert; alt.el.textContent = Math.round(alt.wert); alt.t = 0.8; alt.p.copy(weltPos); if (kopf) alt.el.classList.add('kopf'); return; }
     const el = document.createElement('div'); el.className = 'schadenszahl' + (kopf ? ' kopf' : ''); el.textContent = Math.round(wert);
     $('zahlen').appendChild(el);
-    this.zahlen.push({ el, p: weltPos.clone(), t: 0.8, dx: (Math.random() - 0.5) * 30 });
+    this.zahlen.push({ el, p: weltPos.clone(), t: 0.8, dx: (Math.random() - 0.5) * 30, ziel, wert });
   }
 
   meldung(text) {

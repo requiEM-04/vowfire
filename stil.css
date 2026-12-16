@@ -109,6 +109,7 @@ button { font: inherit; color: inherit; cursor: pointer; border-radius: 0; }
 .schadenszahl { position: absolute; font-weight: 800; font-size: 18px; color: #fff; text-shadow: 0 2px 4px #000; transform: translate(-50%,-50%); }
 .schadenszahl.kopf { color: #ffcc33; font-size: 22px; }
 #ziehen-hinweis { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font-size: 13px; color: #ffb27a; letter-spacing: .15em; text-shadow: 0 1px 3px #000; }
+#fps { position: absolute; right: 14px; top: 10px; font-size: 12px; color: #9a9994; font-variant-numeric: tabular-nums; }
 #xray-hinweis { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); font-size: 13px; letter-spacing: .2em; color: #ffb27a; }
 
 #tod { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; align-items: center; justify-content: center;

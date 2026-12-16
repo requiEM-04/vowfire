@@ -1,5 +1,5 @@
 // Töne: alles selbst per Code erzeugt (keine fremden Dateien). Schichten, Hall, Begrenzer.
-import { E } from './einstellungen.js?v=0.1';
+import { E } from './einstellungen.js?v=0.2';
 
 const SR = 44100;
 
@@ -200,6 +200,14 @@ const REZEPTE = {
     for (let k = 0; k < 26; k++) { const t = 0.25 + Math.pow(Math.abs(r()), 0.6) * 1.6; dazu(o, mal(biquad('bp', 700 + Math.abs(r()) * 1500, 2)(rauschen(n, 150 + k)), huelle(n, t, 0.0005, 0.012)), 0.25 * (1 - t / 2.2)); }
     let x = biquad('pk', 90, 0.8, 4)(o); x = biquad('hp', 30)(x);
     return weichEnde(normal(x, 0.98), 200);
+  },
+  vorbei() {
+    const n = Math.floor(0.25 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('hp', 2500)(rauschen(n, 210)), huelle(n, 0, 0.0002, 0.004)), 1);
+    const z = biquad('bp', 1800, 1.2)(rauschen(n, 211)); const e = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const t = i / SR; e[i] = Math.min(1, t / 0.01) * Math.exp(-t / 0.05); }
+    dazu(o, mal(z, e), 0.7);
+    return weichEnde(normal(o, 0.55));
   },
   welle() {
     const n = Math.floor(1.1 * SR), o = new Float32Array(n);
