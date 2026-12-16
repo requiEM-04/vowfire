@@ -1,0 +1,65 @@
+// Einstellungen: Werte, Speichern (localStorage "vowfire.einstellungen"), Standard
+const SCHLUESSEL = 'vowfire.einstellungen';
+
+const reduziert = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export const STANDARD = {
+  empfindlichkeit: 0.35,      // Grad pro Mauszählung * 1/0.022 -> wir nutzen "Spiel-Einheit" wie üblich: deg = counts * 0.022 * sens
+  zielEmpfindlichkeit: 1.0,   // Faktor beim Zielen
+  sichtfeld: 100,             // horizontal, Grad
+  kreuz: { farbe: '#7dff6a', laenge: 6, abstand: 4, dicke: 2, punkt: false, umriss: true, dynamisch: true },
+  ton: true, lautstaerke: 0.8,
+  blitze: reduziert ? 'gedaempft' : 'voll',
+  wackeln: reduziert ? 'halb' : 'voll',
+  grafik: 'mittel',
+  schwierigkeit: 'mittel',
+  zahlen: true,
+  tasten: {
+    vor: 'KeyW', zurueck: 'KeyS', links: 'KeyA', rechts: 'KeyD',
+    springen: 'Space', ducken: 'ControlLeft', leise: 'ShiftLeft',
+    nachladen: 'KeyR', beton: 'KeyC', anker: 'KeyQ', klopf: 'KeyE', abriss: 'KeyX',
+  },
+};
+
+function tief(a) { return JSON.parse(JSON.stringify(a)); }
+
+export const E = tief(STANDARD);
+
+export function laden() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SCHLUESSEL) || 'null');
+    if (s && typeof s === 'object') {
+      for (const k of Object.keys(STANDARD)) {
+        if (s[k] === undefined) continue;
+        if (typeof STANDARD[k] === 'object') Object.assign(E[k], s[k]);
+        else E[k] = s[k];
+      }
+    }
+  } catch (_) { /* egal */ }
+}
+
+export function speichern() {
+  try { localStorage.setItem(SCHLUESSEL, JSON.stringify(E)); } catch (_) { /* egal */ }
+}
+
+export function zuruecksetzen() {
+  const s = tief(STANDARD);
+  for (const k of Object.keys(s)) E[k] = s[k];
+  speichern();
+}
+
+// Wackel-Faktor 1 / 0.5 / 0
+export function wackelFaktor() { return E.wackeln === 'voll' ? 1 : E.wackeln === 'halb' ? 0.5 : 0; }
+export function blitzFaktor() { return E.blitze === 'voll' ? 1 : 0.5; }
+
+// cm pro 360° bei 800 DPI. Grad pro Zählung = 0.022 * sens * (Ganzzahl-Skala)
+export const GRAD_PRO_ZAEHLUNG = 0.07;
+export function cmPro360(sens) {
+  const zaehlungen = 360 / (GRAD_PRO_ZAEHLUNG * sens);
+  return zaehlungen / 800 * 2.54;
+}
+
+export const TASTEN_NAMEN = {
+  vor: 'Vorwärts', zurueck: 'Rückwärts', links: 'Links', rechts: 'Rechts', springen: 'Springen', ducken: 'Ducken',
+  leise: 'Leise gehen', nachladen: 'Nachladen', beton: 'Schnellbeton (C)', anker: 'Ankerbolzen (Q)', klopf: 'Klopfprobe (E)', abriss: 'Abriss (X)',
+};

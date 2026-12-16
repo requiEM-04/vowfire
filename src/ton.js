@@ -1,0 +1,300 @@
+// Töne: alles selbst per Code erzeugt (keine fremden Dateien). Schichten, Hall, Begrenzer.
+import { E } from './einstellungen.js?v=0.1';
+
+const SR = 44100;
+
+// ---------- kleine DSP-Hilfen ----------
+function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296 * 2 - 1; }; }
+function biquad(typ, f, q = 0.707, gainDb = 0) {
+  const w = 2 * Math.PI * f / SR, cw = Math.cos(w), sw = Math.sin(w), al = sw / (2 * q), A = Math.pow(10, gainDb / 40);
+  let b0, b1, b2, a0, a1, a2;
+  if (typ === 'lp') { b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = b0; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al; }
+  else if (typ === 'hp') { b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = b0; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al; }
+  else if (typ === 'bp') { b0 = al; b1 = 0; b2 = -al; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al; }
+  else { b0 = 1 + al * A; b1 = -2 * cw; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cw; a2 = 1 - al / A; }
+  const k = [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+  return (x) => { const y = new Float32Array(x.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < x.length; i++) { const v = k[0] * x[i] + k[1] * x1 + k[2] * x2 - k[3] * y1 - k[4] * y2; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v; } return y; };
+}
+function rauschen(n, seed) { const r = rng(seed), a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = r(); return a; }
+function huelle(n, start, an, tau, staerke = 1) {
+  const a = new Float32Array(n), s0 = Math.floor(start * SR), na = Math.max(1, Math.floor(an * SR));
+  for (let i = s0; i < n; i++) { const t = (i - s0); a[i] = staerke * (t < na ? t / na : Math.exp(-(t - na) / (tau * SR))); }
+  return a;
+}
+function mal(a, b) { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) o[i] = a[i] * b[i]; return o; }
+function dazu(ziel, q, g = 1) { for (let i = 0; i < ziel.length && i < q.length; i++) ziel[i] += q[i] * g; }
+function ton(n, fA, fB, dauerSweep, form = 'sin') {
+  const a = new Float32Array(n); let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SR, f = fB + (fA - fB) * Math.exp(-t / dauerSweep);
+    ph += 2 * Math.PI * f / SR;
+    a[i] = form === 'sin' ? Math.sin(ph) : form === 'dreieck' ? (2 / Math.PI) * Math.asin(Math.sin(ph)) : Math.sin(ph) + 0.33 * Math.sin(3 * ph) + 0.2 * Math.sin(5 * ph);
+  }
+  return a;
+}
+function teiltoene(n, start, freqs, taus, gains) {
+  const a = new Float32Array(n), s0 = Math.floor(start * SR);
+  for (let k = 0; k < freqs.length; k++) for (let i = s0; i < n; i++) { const t = (i - s0) / SR; a[i] += Math.sin(2 * Math.PI * freqs[k] * t) * Math.exp(-t / taus[k]) * gains[k] * Math.min(1, t * 3000); }
+  return a;
+}
+function normal(a, spitze = 0.9) { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); if (m > 0) for (let i = 0; i < a.length; i++) a[i] *= spitze / m; return a; }
+function weichEnde(a, ms = 20) { const n = Math.floor(ms / 1000 * SR); for (let i = 0; i < n; i++) a[a.length - 1 - i] *= i / n; return a; }
+
+// ---------- Rezepte ----------
+const REZEPTE = {
+  schuss(v) {
+    const n = Math.floor(0.42 * SR), out = new Float32Array(n), s = 100 + v * 17, p = 1 + (v - 1.5) * 0.03;
+    dazu(out, mal(biquad('hp', 1400)(rauschen(n, s)), huelle(n, 0, 0.0004, 0.007)), 1.0);              // Knall
+    dazu(out, mal(biquad('hp', 4000)(rauschen(n, s + 1)), huelle(n, 0, 0.0002, 0.0025)), 0.7);         // Anschlag
+    dazu(out, mal(ton(n, 170 * p, 52 * p, 0.05), huelle(n, 0, 0.001, 0.05)), 1.1);                     // Druck
+    dazu(out, mal(biquad('lp', 380)(rauschen(n, s + 2)), huelle(n, 0, 0.0008, 0.035)), 1.6);           // Körper
+    dazu(out, mal(biquad('bp', 2600, 3)(rauschen(n, s + 3)), huelle(n, 0.012, 0.0003, 0.004)), 0.35);  // Verschluss
+    dazu(out, mal(biquad('bp', 1900, 4)(rauschen(n, s + 4)), huelle(n, 0.045, 0.0003, 0.006)), 0.22);
+    let o = biquad('pk', 140, 0.9, 5)(out); o = biquad('hp', 40)(o); o = biquad('lp', 10500)(o);
+    return weichEnde(normal(o, 0.95));
+  },
+  magRaus() {
+    const n = Math.floor(0.3 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('bp', 3000, 3)(rauschen(n, 7)), huelle(n, 0, 0.0002, 0.003)), 0.8);
+    dazu(o, mal(biquad('bp', 1300, 1.5)(rauschen(n, 8)), huelle(n, 0.02, 0.01, 0.05)), 0.5);
+    dazu(o, teiltoene(n, 0.005, [1250, 2810], [0.03, 0.02], [0.2, 0.12]));
+    return weichEnde(normal(o, 0.6));
+  },
+  magRein() {
+    const n = Math.floor(0.3 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('bp', 1800, 2)(rauschen(n, 9)), huelle(n, 0, 0.0003, 0.008)), 1);
+    dazu(o, mal(ton(n, 220, 160, 0.02), huelle(n, 0, 0.0005, 0.02)), 0.6);
+    dazu(o, mal(biquad('bp', 3500, 4)(rauschen(n, 10)), huelle(n, 0.03, 0.0002, 0.003)), 0.5);
+    return weichEnde(normal(o, 0.7));
+  },
+  verschluss() {
+    const n = Math.floor(0.35 * SR), o = new Float32Array(n);
+    for (const [t, g] of [[0, 0.8], [0.085, 1]]) {
+      dazu(o, mal(biquad('bp', 2200, 2)(rauschen(n, 11 + t * 100)), huelle(n, t, 0.0002, 0.006)), g);
+      dazu(o, teiltoene(n, t, [1180, 2730, 4100], [0.05, 0.03, 0.02], [0.18 * g, 0.12 * g, 0.06 * g]));
+    }
+    return weichEnde(normal(o, 0.7));
+  },
+  leer() {
+    const n = Math.floor(0.12 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('bp', 2800, 3)(rauschen(n, 12)), huelle(n, 0, 0.0002, 0.004)), 1);
+    dazu(o, teiltoene(n, 0, [1900], [0.02], [0.15]));
+    return weichEnde(normal(o, 0.45));
+  },
+  huelse(v) {
+    const n = Math.floor(0.4 * SR), o = new Float32Array(n), r = rng(30 + v);
+    let t = 0, g = 0.5;
+    for (let k = 0; k < 3; k++) {
+      dazu(o, teiltoene(n, t, [3600 + r() * 600, 5300 + r() * 700, 7100 + r() * 500], [0.03, 0.02, 0.012], [g, g * 0.6, g * 0.3]));
+      t += 0.07 + r() * 0.05; g *= 0.45;
+    }
+    return weichEnde(normal(o, 0.25));
+  },
+  einschlagBeton(v) {
+    const n = Math.floor(0.3 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('bp', 950 + v * 80, 1.2)(rauschen(n, 40 + v)), huelle(n, 0, 0.0003, 0.012)), 1);
+    dazu(o, mal(biquad('lp', 2200)(rauschen(n, 50 + v)), huelle(n, 0.005, 0.003, 0.05)), 0.4);
+    dazu(o, mal(ton(n, 180, 90, 0.02), huelle(n, 0, 0.0005, 0.015)), 0.35);
+    return weichEnde(normal(o, 0.5));
+  },
+  einschlagMetall(v) {
+    const n = Math.floor(0.4 * SR), o = new Float32Array(n);
+    dazu(o, teiltoene(n, 0, [1870 + v * 90, 3120, 4630], [0.08, 0.05, 0.03], [0.5, 0.3, 0.2]));
+    dazu(o, mal(biquad('hp', 2500)(rauschen(n, 60 + v)), huelle(n, 0, 0.0002, 0.004)), 0.6);
+    return weichEnde(normal(o, 0.45));
+  },
+  trefferBot() {
+    const n = Math.floor(0.2 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('lp', 450)(rauschen(n, 70)), huelle(n, 0, 0.0005, 0.03)), 1.2);
+    dazu(o, mal(ton(n, 150, 95, 0.03), huelle(n, 0, 0.0005, 0.03)), 0.7);
+    dazu(o, mal(biquad('bp', 2400, 2)(rauschen(n, 71)), huelle(n, 0, 0.0002, 0.003)), 0.35);
+    return weichEnde(normal(o, 0.6));
+  },
+  kopf() {
+    const n = Math.floor(0.25 * SR), o = new Float32Array(n);
+    dazu(o, teiltoene(n, 0, [1040, 1610, 2480, 3700], [0.05, 0.035, 0.02, 0.012], [0.6, 0.45, 0.3, 0.15]));
+    dazu(o, mal(biquad('hp', 3000)(rauschen(n, 72)), huelle(n, 0, 0.0001, 0.002)), 0.5);
+    dazu(o, mal(ton(n, 240, 160, 0.02), huelle(n, 0, 0.0005, 0.025)), 0.4);
+    return weichEnde(normal(o, 0.75));
+  },
+  kill() {
+    const n = Math.floor(0.45 * SR), o = new Float32Array(n);
+    dazu(o, mal(ton(n, 120, 60, 0.06), huelle(n, 0, 0.001, 0.07)), 0.9);
+    dazu(o, mal(biquad('lp', 600)(rauschen(n, 73)), huelle(n, 0, 0.001, 0.05)), 0.6);
+    dazu(o, mal(ton(n, 660, 660, 1, 'dreieck'), huelle(n, 0.02, 0.003, 0.09)), 0.28);
+    dazu(o, mal(ton(n, 990, 990, 1, 'dreieck'), huelle(n, 0.085, 0.003, 0.12)), 0.24);
+    return weichEnde(normal(biquad('lp', 5000)(o), 0.7));
+  },
+  schritt(v) {
+    const n = Math.floor(0.18 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('lp', 700 + v * 60)(rauschen(n, 80 + v)), huelle(n, 0, 0.002, 0.025)), 1);
+    dazu(o, mal(biquad('bp', 2100, 2)(rauschen(n, 90 + v)), huelle(n, 0.012, 0.0004, 0.004)), 0.35);
+    dazu(o, mal(biquad('lp', 3000)(rauschen(n, 95 + v)), huelle(n, 0.03, 0.01, 0.03)), 0.12);
+    return weichEnde(normal(o, 0.5));
+  },
+  landen() {
+    const n = Math.floor(0.3 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('lp', 500)(rauschen(n, 99)), huelle(n, 0, 0.002, 0.05)), 1);
+    dazu(o, mal(ton(n, 110, 60, 0.04), huelle(n, 0, 0.002, 0.05)), 0.6);
+    return weichEnde(normal(o, 0.6));
+  },
+  getroffen() {
+    const n = Math.floor(0.35 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('lp', 260)(rauschen(n, 101)), huelle(n, 0, 0.001, 0.07)), 1.4);
+    dazu(o, mal(ton(n, 90, 50, 0.06), huelle(n, 0, 0.002, 0.08)), 0.8);
+    dazu(o, mal(biquad('bp', 1200, 1)(rauschen(n, 102)), huelle(n, 0, 0.0005, 0.01)), 0.3);
+    return weichEnde(normal(o, 0.75));
+  },
+  schaum() {
+    const n = Math.floor(0.9 * SR), o = new Float32Array(n);
+    const z = rauschen(n, 110), e = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const t = i / SR; e[i] = Math.min(1, t / 0.08) * Math.exp(-Math.max(0, t - 0.15) / 0.3); }
+    dazu(o, mal(biquad('hp', 2500)(z), e), 0.5);
+    const b = biquad('bp', 300, 2)(rauschen(n, 111)); for (let i = 0; i < n; i++) b[i] *= (0.5 + 0.5 * Math.sin(i / SR * 2 * Math.PI * 23)) * e[i];
+    dazu(o, b, 1.2);
+    dazu(o, mal(ton(n, 140, 70, 0.1), huelle(n, 0, 0.005, 0.12)), 0.5);
+    return weichEnde(normal(o, 0.6));
+  },
+  wurf() {
+    const n = Math.floor(0.25 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('bp', 900, 1)(rauschen(n, 115)), huelle(n, 0, 0.03, 0.06)), 1);
+    return weichEnde(normal(o, 0.35));
+  },
+  bolzen() {
+    const n = Math.floor(0.6 * SR), o = new Float32Array(n);
+    dazu(o, mal(ton(n, 160, 70, 0.03), huelle(n, 0, 0.001, 0.04)), 1);
+    dazu(o, mal(biquad('bp', 2500, 3)(rauschen(n, 120)), huelle(n, 0, 0.0002, 0.004)), 0.6);
+    // Seil surrt: Rauschen mit steigendem Band
+    const z = rauschen(n, 121); const s = new Float32Array(n);
+    let y1 = 0; for (let i = 0; i < n; i++) { const t = i / SR, f = 600 + 2600 * Math.min(1, t / 0.35); const a = Math.exp(-2 * Math.PI * f / SR); y1 = (1 - a) * z[i] + a * y1; s[i] = (z[i] - y1) * Math.sin(Math.PI * Math.min(1, t / 0.4)) * (0.6 + 0.4 * Math.sin(t * 2 * Math.PI * 70)); }
+    dazu(o, s, 0.45);
+    return weichEnde(normal(o, 0.65));
+  },
+  einrasten() {
+    const n = Math.floor(0.2 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('bp', 1600, 2)(rauschen(n, 125)), huelle(n, 0, 0.0003, 0.01)), 1);
+    dazu(o, teiltoene(n, 0, [880, 2100], [0.06, 0.03], [0.2, 0.1]));
+    return weichEnde(normal(o, 0.5));
+  },
+  hammer() {
+    const n = Math.floor(1.4 * SR), o = new Float32Array(n);
+    dazu(o, mal(ton(n, 95, 38, 0.18), huelle(n, 0, 0.002, 0.22)), 1.2);
+    dazu(o, mal(biquad('lp', 600)(rauschen(n, 130)), huelle(n, 0, 0.001, 0.09)), 1);
+    dazu(o, teiltoene(n, 0, [620, 1490], [0.35, 0.18], [0.08, 0.05]));
+    dazu(o, mal(biquad('bp', 3000, 2)(rauschen(n, 131)), huelle(n, 0, 0.0002, 0.004)), 0.5);
+    return weichEnde(normal(o, 0.85));
+  },
+  piep() {
+    const n = Math.floor(0.09 * SR);
+    const o = mal(ton(n, 1760, 1760, 1, 'eckig'), huelle(n, 0, 0.002, 0.04));
+    return weichEnde(normal(biquad('lp', 6000)(o), 0.35), 10);
+  },
+  explosion() {
+    const n = Math.floor(2.6 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('hp', 1200)(rauschen(n, 140)), huelle(n, 0, 0.0003, 0.012)), 1);
+    dazu(o, mal(ton(n, 85, 26, 0.35), huelle(n, 0, 0.003, 0.5)), 1.3);
+    dazu(o, mal(biquad('lp', 260)(rauschen(n, 141)), huelle(n, 0, 0.005, 0.8)), 1.8);
+    dazu(o, mal(biquad('bp', 1500, 0.8)(rauschen(n, 142)), huelle(n, 0.0, 0.01, 0.25)), 0.5);
+    // Brocken prasseln
+    const r = rng(143);
+    for (let k = 0; k < 26; k++) { const t = 0.25 + Math.pow(Math.abs(r()), 0.6) * 1.6; dazu(o, mal(biquad('bp', 700 + Math.abs(r()) * 1500, 2)(rauschen(n, 150 + k)), huelle(n, t, 0.0005, 0.012)), 0.25 * (1 - t / 2.2)); }
+    let x = biquad('pk', 90, 0.8, 4)(o); x = biquad('hp', 30)(x);
+    return weichEnde(normal(x, 0.98), 200);
+  },
+  welle() {
+    const n = Math.floor(1.1 * SR), o = new Float32Array(n);
+    const z = rauschen(n, 160); let y1 = 0;
+    for (let i = 0; i < n; i++) { const t = i / SR, f = 300 + 1200 * t; const a = Math.exp(-2 * Math.PI * f / SR); y1 = (1 - a) * z[i] + a * y1; o[i] = y1 * Math.sin(Math.PI * Math.min(1, t / 1.05)); }
+    return weichEnde(normal(o, 0.35));
+  },
+  bruch() {
+    const n = Math.floor(0.5 * SR), o = new Float32Array(n), r = rng(170);
+    for (let k = 0; k < 10; k++) { const t = Math.abs(r()) * 0.25; dazu(o, mal(biquad('bp', 500 + Math.abs(r()) * 900, 1.5)(rauschen(n, 171 + k)), huelle(n, t, 0.0005, 0.02)), 0.6); }
+    dazu(o, mal(biquad('lp', 400)(rauschen(n, 190)), huelle(n, 0, 0.002, 0.12)), 0.8);
+    return weichEnde(normal(o, 0.6));
+  },
+};
+
+// Hall-Impulsantwort für einen geschlossenen Betonraum
+function hallIR(ctx) {
+  const n = Math.floor(1.3 * SR), b = ctx.createBuffer(2, n, SR);
+  for (let ch = 0; ch < 2; ch++) {
+    const z = rauschen(n, 200 + ch), d = b.getChannelData(ch);
+    let y = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR; const a = 0.55 + 0.4 * (t / 1.3); // wird dumpfer
+      y = (1 - a) * z[i] + a * y;
+      d[i] = y * Math.exp(-t / 0.32) * (t < 0.012 ? t / 0.012 : 1);
+    }
+    // frühe Reflexionen
+    for (const [t, g] of [[0.011, 0.5], [0.019, 0.35], [0.027, 0.3], [0.041, 0.25]]) d[Math.floor(t * SR) + ch * 7] += g;
+  }
+  return b;
+}
+
+export class Ton {
+  constructor() { this.ctx = null; this.puffer = {}; this.schussStimmen = []; this.bereit = false; }
+
+  starten() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    const ctx = this.ctx = new AC({ latencyHint: 'interactive' });
+    this.haupt = ctx.createGain();
+    const komp = ctx.createDynamicsCompressor(); komp.threshold.value = -10; komp.ratio.value = 3; komp.attack.value = 0.003; komp.release.value = 0.15;
+    const begr = ctx.createDynamicsCompressor(); begr.threshold.value = -1.5; begr.knee.value = 0; begr.ratio.value = 20; begr.attack.value = 0.001; begr.release.value = 0.08;
+    this.haupt.connect(komp); komp.connect(begr); begr.connect(ctx.destination);
+    this.hall = ctx.createConvolver(); this.hall.buffer = hallIR(ctx);
+    this.hallGain = ctx.createGain(); this.hallGain.gain.value = 0.55;
+    this.hall.connect(this.hallGain); this.hallGain.connect(this.haupt);
+    this.lautstaerke();
+    // Puffer erzeugen
+    const mk = (name, fn) => { const a = fn; const b = ctx.createBuffer(1, a.length, SR); b.getChannelData(0).set(a); return b; };
+    for (const [k, f] of Object.entries(REZEPTE)) {
+      const varianten = ['schuss', 'huelse', 'einschlagBeton', 'einschlagMetall', 'schritt'].includes(k) ? 4 : 1;
+      this.puffer[k] = []; for (let v = 0; v < varianten; v++) this.puffer[k].push(mk(k, f(v)));
+    }
+    this.bereit = true;
+  }
+
+  lautstaerke() { if (this.haupt) this.haupt.gain.value = E.ton ? E.lautstaerke : 0; }
+
+  hoerer(pos, vor) {
+    if (!this.ctx) return;
+    const L = this.ctx.listener;
+    if (L.positionX) {
+      const t = this.ctx.currentTime;
+      L.positionX.setTargetAtTime(pos.x, t, 0.01); L.positionY.setTargetAtTime(pos.y, t, 0.01); L.positionZ.setTargetAtTime(pos.z, t, 0.01);
+      L.forwardX.setTargetAtTime(vor.x, t, 0.01); L.forwardY.setTargetAtTime(vor.y, t, 0.01); L.forwardZ.setTargetAtTime(vor.z, t, 0.01);
+      L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0;
+    } else { L.setPosition(pos.x, pos.y, pos.z); L.setOrientation(vor.x, vor.y, vor.z, 0, 1, 0); }
+  }
+
+  // name, { pos, laut, hall, tief(Hz), tonhoehe }
+  spielen(name, o = {}) {
+    if (!this.bereit || !E.ton) return;
+    const ctx = this.ctx, liste = this.puffer[name]; if (!liste) return;
+    const src = ctx.createBufferSource(); src.buffer = liste[Math.floor(Math.random() * liste.length)];
+    src.playbackRate.value = (o.tonhoehe || 1) * (1 + (Math.random() - 0.5) * (o.streu ?? 0.06));
+    const g = ctx.createGain(); g.gain.value = (o.laut ?? 1);
+    let kette = src;
+    if (o.tief) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.tief; kette.connect(f); kette = f; }
+    kette.connect(g);
+    let aus = g;
+    if (o.pos) {
+      const p = ctx.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = o.ref ?? 2.5; p.rolloffFactor = 1; p.maxDistance = 200;
+      if (p.positionX) { p.positionX.value = o.pos.x; p.positionY.value = o.pos.y; p.positionZ.value = o.pos.z; } else p.setPosition(o.pos.x, o.pos.y, o.pos.z);
+      g.connect(p); aus = p;
+    }
+    aus.connect(this.haupt);
+    const h = o.hall ?? 0.25;
+    if (h > 0) { const hs = ctx.createGain(); hs.gain.value = h; aus.connect(hs); hs.connect(this.hall); }
+    src.start();
+    if (name === 'schuss') {
+      // höchstens 6 Schuss-Stimmen; älteste weich ausblenden statt hart schneiden
+      this.schussStimmen.push(g);
+      if (this.schussStimmen.length > 6) { const alt = this.schussStimmen.shift(); alt.gain.setTargetAtTime(0, ctx.currentTime, 0.02); }
+      src.onended = () => { const i = this.schussStimmen.indexOf(g); if (i >= 0) this.schussStimmen.splice(i, 1); };
+    }
+    return src;
+  }
+}

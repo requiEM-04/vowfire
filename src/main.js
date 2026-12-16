@@ -1,0 +1,345 @@
+// Vowfire – Hauptprogramm: Renderer, Schleife (fester Takt 1/120 s), Spielablauf
+import * as THREE from 'three';
+import { E, laden as einstLaden, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.1';
+import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.1';
+import { Welt } from './welt.js?v=0.1';
+import { ROHBAU, STAND } from './karte.js?v=0.1';
+import { Spieler, SP } from './spieler.js?v=0.1';
+import { Waffe } from './waffe.js?v=0.1';
+import { Effekte } from './effekte.js?v=0.1';
+import { Ton } from './ton.js?v=0.1';
+import { Bot } from './bots.js?v=0.1';
+import { Rebar } from './rebar.js?v=0.1';
+import { Hud } from './hud.js?v=0.1';
+import { modelleLaden } from './modelle.js?v=0.1';
+import { Menue } from './menue.js?v=0.1';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+export const VERSION = 'v0.1';
+const TAKT = 1 / 120;
+const DEG = Math.PI / 180;
+const $ = (id) => document.getElementById(id);
+const PARAM = new URLSearchParams(location.search);
+
+class Spiel {
+  constructor() {
+    this.einst = E; this.zeit = 0; this.modus = 'menue'; this.pausiert = false; this.ende = false;
+    this.test = { botsAus: false, nurStehen: false, botsSchiessenNicht: false, unendlich: false, unverwundbar: false, zeitlupe: false, keinAbkling: false, ultiVoll: false, zonen: false };
+    this.statistik = { schuesse: 0, treffer: 0, kopf: 0, kills: 0, erlitten: 0 };
+    this.bots = []; this.ruck = 0; this.rundenZeit = 0; this.todUhr = 0;
+  }
+
+  async starten() {
+    einstLaden();
+    const canvas = $('leinwand');
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.autoClear = false;
+    this.szene = new THREE.Scene(); this.szene.background = new THREE.Color(0x2a2c30);
+    this.kamera = new THREE.PerspectiveCamera(70, 1, 0.03, 200); this.kamera.rotation.order = 'YXZ';
+    this.szene.add(this.kamera);
+    // Licht: gleichmäßig hell von oben, ein Schattenlicht
+    this.szene.add(new THREE.HemisphereLight(0xeef2f7, 0x8a8680, 1.1));
+    this.szene.add(new THREE.AmbientLight(0xffffff, 0.25));
+    const fuell = new THREE.DirectionalLight(0xdfe6ee, 0.35); fuell.position.set(0.3, -1, -0.5); this.szene.add(fuell);
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    this.umgebung = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.szene.environment = this.umgebung; this.szene.environmentIntensity = 0.45;
+    this.sonne = new THREE.DirectionalLight(0xfff6ea, 1.7); this.sonne.castShadow = true;
+    this.sonne.shadow.bias = -0.0004; this.sonne.shadow.normalBias = 0.03;
+    this.szene.add(this.sonne); this.szene.add(this.sonne.target);
+    $('laden-text').textContent = 'Modelle laden …';
+    await modelleLaden();
+    this.welt = new Welt(this.szene);
+    this.effekte = new Effekte(this.szene, this.welt, this.kamera);
+    this.ton = new Ton();
+    this.effekte.aufHuelse = (p, n) => this.ton.spielen('huelse', { pos: p, laut: 0.5 / n, hall: 0.1, ref: 1.5 });
+    this.spieler = new Spieler(this.welt);
+    this.waffe = new Waffe(this);
+    this.waffe.szene.environment = this.umgebung; this.waffe.szene.environmentIntensity = 0.9;
+    this.rebar = new Rebar(this);
+    this.hud = new Hud(this);
+    this.menue = new Menue(this);
+    eingabeStarten(canvas);
+    ein.aufFang = (an) => this.fangGeaendert(an);
+    addEventListener('resize', () => this.groesse()); this.groesse();
+    this.grafikAnwenden();
+    this.zonenHelfer = [];
+    // Shader vorwärmen (einmal alles zeichnen)
+    this.welt.bauen(ROHBAU); this.renderer.compile(this.szene, this.kamera); this.renderer.compile(this.waffe.szene, this.waffe.kamera);
+    $('version').textContent = 'VOWFIRE ' + VERSION + ' · GRAUBOX';
+    $('laden').classList.add('aus');
+    window.__vw = this; this.ein = ein; this.festDt = 0; this.schritte = 0;
+    if (PARAM.has('ohnefang')) { ein.gefangen = true; this.modusStart(PARAM.get('modus') === 'stand' ? 'stand' : 'raeumen', true); }
+    this.letzte = performance.now(); this.rest = 0;
+    requestAnimationFrame((t) => this.schleife(t));
+  }
+
+  groesse() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.kamera.aspect = w / h; this.waffe.kamera.aspect = w / h; this.waffe.kamera.updateProjectionMatrix();
+  }
+
+  grafikAnwenden() {
+    const g = E.grafik, dpr = devicePixelRatio || 1;
+    this.renderer.setPixelRatio(g === 'leicht' ? Math.min(dpr, 0.85) : g === 'mittel' ? Math.min(dpr, 1.25) : Math.min(dpr, 2));
+    this.sonne.castShadow = g !== 'leicht';
+    const groesse = g === 'hoch' ? 4096 : 2048;
+    if (this.sonne.shadow.mapSize.x !== groesse) { this.sonne.shadow.mapSize.set(groesse, groesse); if (this.sonne.shadow.map) { this.sonne.shadow.map.dispose(); this.sonne.shadow.map = null; } }
+    this.groesse();
+  }
+
+  lichtFuer(karte) {
+    const L = karte.licht, r = new THREE.Vector3(...L.richtung).normalize();
+    this.sonne.position.copy(r.clone().multiplyScalar(-30)); this.sonne.target.position.set(0, 0, karte === STAND ? -21 : 0);
+    this.sonne.position.add(this.sonne.target.position);
+    const c = this.sonne.shadow.camera; c.left = -L.schattenBreite / 2; c.right = L.schattenBreite / 2; c.top = L.schattenTiefe / 2; c.bottom = -L.schattenTiefe / 2; c.near = 1; c.far = 80; c.updateProjectionMatrix();
+    this.sonne.shadow.needsUpdate = true;
+  }
+
+  // ---------- Abläufe ----------
+  modusStart(modus, ohneFang = false) {
+    this.ton.starten();
+    this.modus = modus; this.ende = false; this.pausiert = false;
+    const karte = modus === 'stand' ? STAND : ROHBAU;
+    this.welt.bauen(karte); this.lichtFuer(karte);
+    this.effekte.leeren(); this.hud.leeren();
+    for (const b of this.bots) b.entfernen();
+    this.bots = [];
+    if (modus === 'stand') for (const p of karte.puppen) this.bots.push(new Bot(this, { pos: p.pos, puppe: true, bahn: p.bahn, tempo: p.tempo }));
+    else for (const b of karte.bots) this.bots.push(new Bot(this, b));
+    this.spieler.setzen(karte.spieler.pos[0], karte.spieler.pos[1], karte.spieler.blick);
+    this.waffe.neu(); this.rebar.neu();
+    if (modus === 'raeumen') this.rebar.ulti = Math.min(7, this.rebar.ulti + 1);
+    this.statistik = { schuesse: 0, treffer: 0, kopf: 0, kills: 0, erlitten: 0 };
+    this.rundenZeit = 0; this.todUhr = 0;
+    $('tod').classList.add('aus'); $('ende').classList.add('aus');
+    this.menue.alleZu(); $('hud').classList.remove('aus');
+    ein.aktiv = true;
+    this.zonenAufbauen();
+    if (!ohneFang) fangen();
+  }
+
+  zumMenue() {
+    this.modus = 'menue'; ein.aktiv = false; loslassen();
+    $('hud').classList.add('aus'); $('tod').classList.add('aus');
+    this.menue.zeigen('menue');
+  }
+
+  fangGeaendert(an) {
+    if (this.modus === 'menue' || this.ende) return;
+    if (!an) {
+      if (!this.menue.offen('einstellungen')) { this.pausiert = true; this.menue.zeigen('pause'); }
+    } else { this.pausiert = false; this.menue.alleZu(); $('fang-hinweis').classList.add('aus'); }
+  }
+
+  weiter() {
+    this.menue.alleZu();
+    fangen().then(() => { if (!ein.gefangen) $('fang-hinweis').classList.remove('aus'); });
+    setTimeout(() => { if (!ein.gefangen && this.modus !== 'menue') $('fang-hinweis').classList.remove('aus'); }, 400);
+  }
+
+  spielerTot() {
+    this.todUhr = 3; $('tod').classList.remove('aus');
+    this.ton.spielen('bruch', { laut: 0.6 });
+  }
+
+  rundeEnde() {
+    this.ende = true; ein.aktiv = false;
+    const s = this.statistik, t = this.rundenZeit;
+    $('ende-titel').textContent = 'GERÄUMT';
+    const quote = s.schuesse ? Math.round(s.treffer / s.schuesse * 100) : 0;
+    const kq = s.treffer ? Math.round(s.kopf / s.treffer * 100) : 0;
+    $('ende-werte').innerHTML = `<span>Zeit</span><span>${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}</span>
+      <span>Trefferquote</span><span>${quote} %</span><span>Kopfschuss-Anteil</span><span>${kq} %</span>
+      <span>Erlittener Schaden</span><span>${Math.round(s.erlitten)}</span><span>Schwierigkeit</span><span>${E.schwierigkeit}</span>`;
+    loslassen(); this.menue.zeigen('ende');
+  }
+
+  // ---------- Hilfen für Module ----------
+  augePos() {
+    const s = this.spieler; return this._auge || (this._auge = new THREE.Vector3()), this._auge.set(s.pos.x, s.pos.y + s.augeHoehe, s.pos.z);
+  }
+  blickRichtung() {
+    const g = this.spieler.gier + this.waffe.kick.gier, n = this.spieler.nick + this.waffe.kick.nick;
+    return new THREE.Vector3(-Math.sin(g) * Math.cos(n), Math.sin(n), -Math.cos(g) * Math.cos(n));
+  }
+  faehigkeitAktiv() { return this.rebar ? this.rebar.aktiv() : false; }
+  kameraRuck(s) { this.ruck = Math.min(0.08, this.ruck + s * wackelFaktor()); }
+  geraeusch(pos, radius, art) { for (const b of this.bots) b.hoeren(pos, radius, art); }
+
+  schussAuswerten(o, dir, w) {
+    const welt = this.welt.strahl(o, dir, 200);
+    let maxT = welt ? welt.t : 200, ziel = null;
+    for (const b of this.bots) { const h = b.strahl(o, dir, maxT); if (h && h.t < maxT) { maxT = h.t; ziel = h; } }
+    const punkt = o.clone().addScaledVector(dir, maxT);
+    const mund = this.waffe.muendungWelt();
+    this.effekte.spur(mund, punkt);
+    if (ziel) {
+      const b = ziel.ziel, dist = maxT;
+      let schaden = w.schaden[ziel.zone]; if (dist > w.abfallAb) schaden *= 1 - w.abfall;
+      this.statistik.treffer++; if (ziel.zone === 'kopf') this.statistik.kopf++;
+      const tot = b.treffer(schaden, ziel.zone, dir, punkt, true);
+      this.trefferMelden(ziel.zone, tot, schaden, punkt, b);
+    } else if (welt) {
+      this.effekte.einschlag(punkt, welt.normale, welt.c.stoff, welt.c);
+      this.ton.spielen(welt.c.stoff === 'metall' ? 'einschlagMetall' : 'einschlagBeton', { pos: punkt, laut: 0.6, ref: 2, hall: 0.2 });
+      if (welt.c.hp !== undefined) welt.c.hp -= w.schaden.rumpf;
+    }
+  }
+
+  trefferMelden(zone, tot, schaden, pos, bot) {
+    this.hud.treffer(tot ? 'kill' : zone);
+    this.hud.zahl(schaden, zone === 'kopf', pos);
+    if (zone === 'kopf') this.ton.spielen('kopf', { laut: 0.8, streu: 0.02 }); else this.ton.spielen('trefferBot', { laut: 0.7 });
+    if (tot) {
+      setTimeout(() => this.ton.spielen('kill', { laut: 0.75, streu: 0 }), 40);
+      if (bot.puppe) { setTimeout(() => bot.zuruecksetzen(), 2600); return; }
+      this.statistik.kills++; this.rebar.ulti = Math.min(7, this.rebar.ulti + 1);
+      this.hud.meldung(zone === 'kopf' ? 'Kopfschuss · Bot ausgeschaltet' : 'Bot ausgeschaltet');
+      if (this.modus === 'raeumen' && this.bots.every((b) => b.tot)) setTimeout(() => { if (this.modus === 'raeumen' && !this.spieler.tot) this.rundeEnde(); }, 1400);
+    }
+  }
+
+  botSchuss(bot, mund, dir, schaden) {
+    const welt = this.welt.strahl(mund, dir, 120);
+    let maxT = welt ? welt.t : 120, zone = null;
+    const s = this.spieler;
+    if (!s.tot) {
+      const tk = kugel(mund, dir, this.augePos(), 0.2);
+      if (tk >= 0 && tk < maxT) { maxT = tk; zone = 'kopf'; }
+      const hoehe = SP.hoehe + (SP.hoeheGeduckt - SP.hoehe) * s.duck;
+      const tr = kapsel(mund, dir, new THREE.Vector3(s.pos.x, s.pos.y + 0.35, s.pos.z), new THREE.Vector3(s.pos.x, s.pos.y + hoehe - 0.5, s.pos.z), 0.33);
+      if (tr >= 0 && tr < maxT) { maxT = tr; zone = 'rumpf'; }
+    }
+    const punkt = mund.clone().addScaledVector(dir, maxT);
+    this.effekte.spur(mund, punkt, 0.016, 0xffb070, 0.06);
+    this.effekte.licht(mund, 0xffb066, 4, 6, 0.05);
+    const dist = mund.distanceTo(this.spieler.pos);
+    this.ton.spielen('schuss', { pos: mund, laut: 0.85, ref: 4, tief: dist > 8 ? Math.max(900, 9000 * 8 / dist) : undefined, hall: 0.7 });
+    if (zone) s.treffer(zone === 'kopf' ? schaden * 2.2 : schaden, bot.pos, this);
+    else if (welt) {
+      if (dist < 45) this.effekte.einschlag(punkt, welt.normale, welt.c.stoff, welt.c);
+      if (punkt.distanceTo(this.spieler.pos) < 12) this.ton.spielen(welt.c.stoff === 'metall' ? 'einschlagMetall' : 'einschlagBeton', { pos: punkt, laut: 0.5, hall: 0.15 });
+      if (welt.c.hp !== undefined) welt.c.hp -= 30;
+    }
+  }
+
+  // ---------- Testtafel: Trefferzonen sichtbar ----------
+  zonenAufbauen() {
+    for (const h of this.zonenHelfer) this.szene.remove(h);
+    this.zonenHelfer = [];
+    const mat = new THREE.MeshBasicMaterial({ color: 0x33ff88, wireframe: true, depthTest: false, transparent: true, opacity: 0.6 });
+    for (const b of this.bots) {
+      const k = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat);
+      const r = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.43, 4, 8), mat);
+      const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.77, 4, 6), mat);
+      const rr = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.77, 4, 6), mat);
+      const g = [k, r, l, rr]; g.forEach((m) => { m.visible = false; m.renderOrder = 30; this.szene.add(m); this.zonenHelfer.push(m); });
+      b.helfer = g;
+    }
+  }
+  zonenBild() {
+    for (const b of this.bots) {
+      if (!b.helfer) continue; const an = this.test.zonen && !b.tot;
+      b.helfer.forEach((m) => { m.visible = an; });
+      if (!an) continue;
+      const z = b.zonen();
+      b.helfer[0].position.copy(z.kopf);
+      for (const [m, a, c] of [[b.helfer[1], z.r0, z.r1], [b.helfer[2], z.bl0, z.bl1], [b.helfer[3], z.br0, z.br1]]) {
+        m.position.copy(a).add(c).multiplyScalar(0.5); m.lookAt(c); m.rotateX(Math.PI / 2);
+      }
+    }
+  }
+
+  // ---------- Schleife ----------
+  schleife(jetzt) {
+    requestAnimationFrame((t) => this.schleife(t));
+    let dt = Math.min(0.1, (jetzt - this.letzte) / 1000); this.letzte = jetzt;
+    if (this.festDt) dt = this.festDt;
+    this.menue.bild(dt);
+    const spielt = this.modus !== 'menue' && !this.pausiert && !this.ende;
+    let ticks = 0;
+    if (spielt) {
+      // Maus dreht sofort, ohne Glättung
+      const sp = this.spieler;
+      const k = GRAD_PRO_ZAEHLUNG * E.empfindlichkeit * DEG * (this.waffe.zielen > 0.5 ? E.zielEmpfindlichkeit * 0.87 : 1);
+      if (!sp.tot) { sp.gier -= ein.dx * k; sp.nick = THREE.MathUtils.clamp(sp.nick - ein.dy * k, -89 * DEG, 89 * DEG); }
+      const tdt = this.test.zeitlupe ? TAKT * 0.25 : TAKT;
+      if (this.festDt && this.schritte > 0) { this.schritte--; this.rest += dt; }
+      else if (!this.festDt) this.rest += dt;
+      while (this.rest >= TAKT && ticks < 24) { this.rest -= TAKT; this.tick(tdt); ticks++; if (ticks === 1) frischLeeren(); }
+    }
+    this.bild(dt, ticks);
+    bildEnde(ticks > 0 || !spielt);
+  }
+
+  tick(dt) {
+    this.zeit += dt;
+    const s = this.spieler;
+    if (s.tot) {
+      this.todUhr -= dt; $('tod-zeit').textContent = Math.max(0, Math.ceil(this.todUhr));
+      if (this.todUhr <= 0) this.modusStart(this.modus, true);
+      return;
+    }
+    if (this.modus === 'raeumen') this.rundenZeit += dt;
+    s.tick(dt, this);
+    this.waffe.tick(dt, s);
+    this.rebar.tick(dt);
+    for (const b of this.bots) b.tick(dt);
+  }
+
+  bild(dt, ticks) {
+    const s = this.spieler, k = this.kamera;
+    const alpha = this.rest / TAKT;
+    if (this.modus !== 'menue') {
+      const p = new THREE.Vector3().lerpVectors(s.vorher, s.pos, Math.min(1, alpha));
+      s.stufenVersatz *= Math.exp(-dt * 14);
+      k.position.set(p.x, p.y + s.augeHoehe + s.stufenVersatz, p.z);
+      this.ruck *= Math.exp(-dt * 9);
+      const r = this.ruck;
+      k.rotation.set(s.nick + this.waffe.kick.nick + (Math.random() - 0.5) * r, s.gier + this.waffe.kick.gier + (Math.random() - 0.5) * r, (Math.random() - 0.5) * r * 0.5);
+      // Sichtfeld (horizontal -> vertikal), beim Zielen enger
+      const h = E.sichtfeld * DEG * (1 - (1 - this.waffe.w.zielenFov) * this.waffe.zielen);
+      k.fov = 2 * Math.atan(Math.tan(h / 2) / k.aspect) / DEG; k.updateProjectionMatrix();
+      if (!this.pausiert && !this.ende) {
+        this.effekte.tick(dt * (this.test.zeitlupe ? 0.25 : 1));
+        this.waffe.bild(dt, s, ein.dx, ein.dy);
+        this.rebar.bild(dt);
+        this.hud.bild(dt);
+        this.zonenBild();
+      }
+      const vor = new THREE.Vector3(0, 0, -1).applyQuaternion(k.quaternion);
+      this.ton.hoerer(k.position, vor);
+      // Tote Bots nach 5 s weg
+      for (const b of this.bots) if (b.weg && !b.puppe) b.wurzel.visible = false;
+    }
+    k.updateMatrixWorld();
+    const r = this.renderer;
+    r.clear();
+    if (this.modus !== 'menue') {
+      r.render(this.szene, k);
+      r.clearDepth();
+      if (!s.tot) r.render(this.waffe.szene, this.waffe.kamera);
+    }
+  }
+}
+
+function kugel(o, d, c, rad) {
+  const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z, b = ox * d.x + oy * d.y + oz * d.z, cc = ox * ox + oy * oy + oz * oz - rad * rad, h = b * b - cc;
+  if (h < 0) return -1; const t = -b - Math.sqrt(h); return t >= 0 ? t : -1;
+}
+function kapsel(o, d, a, b, r) {
+  // senkrechte Kapsel: Abstand Strahl-Strecke
+  const ba = new THREE.Vector3().subVectors(b, a), oa = new THREE.Vector3().subVectors(o, a);
+  const baba = ba.dot(ba), bard = ba.dot(d), baoa = ba.dot(oa), rdoa = d.dot(oa), oaoa = oa.dot(oa);
+  const A = baba - bard * bard, B = baba * rdoa - baoa * bard, C = baba * oaoa - baoa * baoa - r * r * baba, h = B * B - A * C;
+  if (h >= 0 && A > 1e-9) { const t = (-B - Math.sqrt(h)) / A, y = baoa + t * bard; if (y > 0 && y < baba && t >= 0) return t; }
+  const t1 = kugel(o, d, a, r), t2 = kugel(o, d, b, r); if (t1 < 0) return t2; if (t2 < 0) return t1; return Math.min(t1, t2);
+}
+
+const spiel = new Spiel();
+spiel.starten().catch((e) => { console.error(e); $('laden-text').textContent = 'Fehler beim Laden: ' + e.message; });

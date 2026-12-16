@@ -1,0 +1,77 @@
+// Eingabe: Tasten nach e.code, Maus roh, Pointer Lock mit Rückfall, Browser-Kürzel
+import { E } from './einstellungen.js?v=0.1';
+
+export const ein = {
+  gedrueckt: new Set(),
+  frisch: new Set(),       // in diesem Bild neu gedrückt (Codes)
+  maus: [false, false, false],
+  mausFrisch: [false, false, false],
+  dx: 0, dy: 0,
+  gefangen: false,
+  aktiv: false,            // Spiel will Eingaben
+  aufFang: null,           // Rückruf bei Fang-Änderung
+  tasteWarten: null,       // Rückruf für Tasten-Neubelegung
+};
+
+export function taste(aktion) { return ein.gedrueckt.has(E.tasten[aktion]); }
+export function tasteFrisch(aktion) { return ein.frisch.has(E.tasten[aktion]); }
+
+let leinwand;
+
+export function eingabeStarten(canvas) {
+  leinwand = canvas;
+  addEventListener('keydown', (e) => {
+    if (ein.tasteWarten) { e.preventDefault(); const f = ein.tasteWarten; ein.tasteWarten = null; f(e.code); return; }
+    if (ein.aktiv && ein.gefangen) {
+      // Browser-Kürzel abfangen, soweit möglich (Strg = Ducken)
+      if (e.code !== 'Escape' && e.code !== 'F11' && e.code !== 'F12') e.preventDefault();
+    }
+    if (!e.repeat) ein.frisch.add(e.code);
+    ein.gedrueckt.add(e.code);
+  });
+  addEventListener('keyup', (e) => { ein.gedrueckt.delete(e.code); });
+  addEventListener('blur', () => { ein.gedrueckt.clear(); ein.maus = [false, false, false]; });
+  addEventListener('mousedown', (e) => {
+    if (!ein.gefangen) return;
+    ein.maus[e.button] = true; ein.mausFrisch[e.button] = true;
+  });
+  addEventListener('mouseup', (e) => { ein.maus[e.button] = false; });
+  addEventListener('contextmenu', (e) => e.preventDefault());
+  addEventListener('mousemove', (e) => {
+    if (!ein.gefangen) return;
+    ein.dx += e.movementX; ein.dy += e.movementY;
+  });
+  document.addEventListener('pointerlockchange', () => {
+    ein.gefangen = document.pointerLockElement === leinwand;
+    if (!ein.gefangen) { ein.maus = [false, false, false]; ein.gedrueckt.clear(); }
+    ein.aufFang && ein.aufFang(ein.gefangen);
+  });
+  document.addEventListener('fullscreenchange', () => {
+    try {
+      if (document.fullscreenElement && navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock();
+      else if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
+    } catch (_) { /* egal */ }
+  });
+  addEventListener('beforeunload', (e) => {
+    if (ein.aktiv) { e.preventDefault(); e.returnValue = ''; }
+  });
+}
+
+export async function fangen() {
+  if (!leinwand || document.pointerLockElement === leinwand) return;
+  try {
+    const p = leinwand.requestPointerLock({ unadjustedMovement: true });
+    if (p && p.then) await p;
+  } catch (_) {
+    try { const p = leinwand.requestPointerLock(); if (p && p.then) await p; } catch (_e) { /* abgelehnt */ }
+  }
+}
+
+export function loslassen() { if (document.pointerLockElement) document.exitPointerLock(); }
+
+export function bildEnde(tickLief) {
+  if (tickLief) { ein.frisch.clear(); ein.mausFrisch = [false, false, false]; }
+  ein.dx = 0; ein.dy = 0;
+}
+
+export function frischLeeren() { ein.frisch.clear(); ein.mausFrisch = [false, false, false]; }

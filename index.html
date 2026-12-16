@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vowfire</title>
+<link rel="stylesheet" href="stil.css?v=0.1">
+<link rel="icon" href="data:,">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.js",
+  "three/addons/": "./vendor/addons/"
+} }
+</script>
+</head>
+<body>
+<canvas id="leinwand"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="aus">
+  <canvas id="fadenkreuz" width="160" height="160"></canvas>
+  <div id="treffermarke"></div>
+  <div id="richtung"></div>
+  <div id="vignette"></div>
+  <div id="ziehen-hinweis"></div>
+  <div id="oben">
+    <div id="runde-info"><span id="runde-zeit">0:00</span><span id="runde-gegner"></span></div>
+    <div id="meldungen"></div>
+  </div>
+  <div id="leben-box" class="tafel"><div class="titel">LEBEN</div><div id="leben-zahl">100</div><div class="balken"><div id="leben-balken"></div></div></div>
+  <div id="faehigkeiten"></div>
+  <div id="muni-box" class="tafel"><div class="titel" id="waffen-name">HAUER</div><div><span id="muni-mag">25</span><span id="muni-res"> / 75</span></div><div id="nachlade-hinweis"></div></div>
+  <div id="zahlen"></div>
+  <div id="xray-hinweis"></div>
+</div>
+
+<!-- Menü -->
+<div id="menue" class="schirm">
+  <div class="menue-links">
+    <div class="logo">VOWFIRE</div>
+    <div class="unterzeile">Taktischer Helden-Shooter · Graubox</div>
+    <div class="knopfreihe">
+      <button data-akt="spielen" class="gross">Spielen · Räumen</button>
+      <button data-akt="stand">Schießstand</button>
+      <button data-akt="einstellungen">Einstellungen</button>
+      <button data-akt="steuerung">Steuerung</button>
+    </div>
+    <div class="feld-reihe">
+      <span>Bots</span>
+      <div class="umschalter" id="schwierigkeit">
+        <button data-w="leicht">Leicht</button><button data-w="mittel">Mittel</button><button data-w="schwer">Schwer</button>
+      </div>
+    </div>
+    <div class="version" id="version"></div>
+  </div>
+  <div class="menue-rechts">
+    <div class="heldenkarte tafel">
+      <div class="titel">HELD</div>
+      <div class="heldname">REBAR</div>
+      <div class="heldrolle">Kampfingenieurin · formt das Gefecht um</div>
+      <canvas id="held-vorschau" width="420" height="260"></canvas>
+      <div class="faehigkeit-liste">
+        <div><b>C</b> Schnellbeton <i>Kartusche schäumt zu hüfthoher Deckung auf. 2 Ladungen.</i></div>
+        <div><b>Q</b> Ankerbolzen <i>Stahlseil auf Wand oder Decke, zieht dich hin. Schwung bleibt.</i></div>
+        <div><b>E</b> Klopfprobe <i>Hammerschlag zeigt Gegner auf deiner Ebene durch Wände. Sie hören dich.</i></div>
+        <div><b>X</b> Abriss <i>Ulti. Sprengt Bruchwände (Rissmuster) und Deckung auf. Neue Wege.</i></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Steuerung -->
+<div id="steuerung" class="schirm aus">
+  <div class="tafel breit">
+    <div class="titel">STEUERUNG</div>
+    <div class="steuer-raster">
+      <div><b>W A S D</b> Bewegen</div><div><b>Umschalt</b> Leise gehen</div>
+      <div><b>Strg</b> Ducken</div><div><b>Leertaste</b> Springen</div>
+      <div><b>Linksklick</b> Schießen</div><div><b>Rechtsklick</b> Zielen</div>
+      <div><b>R</b> Nachladen</div><div><b>C Q E X</b> Fähigkeiten</div>
+      <div><b>Esc</b> Pause</div><div><b>F2</b> Testtafel</div>
+    </div>
+    <p class="leise">Strg+W schließt im Browser den Tab. Im Vollbild (F11) sperrt das Spiel diese Kürzel.</p>
+    <button data-akt="zurueck">Zurück</button>
+  </div>
+</div>
+
+<!-- Einstellungen -->
+<div id="einstellungen" class="schirm aus">
+  <div class="tafel breit">
+    <div class="titel">EINSTELLUNGEN</div>
+    <div class="reiter">
+      <button data-reiter="maus" class="an">Maus & Sicht</button>
+      <button data-reiter="kreuz">Fadenkreuz</button>
+      <button data-reiter="ton">Ton</button>
+      <button data-reiter="bild">Bild & Ruhe</button>
+      <button data-reiter="tasten">Tasten</button>
+    </div>
+    <div class="reiter-inhalt" id="einst-inhalt"></div>
+    <button data-akt="zurueck">Zurück</button>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="pause" class="schirm aus">
+  <div class="tafel">
+    <div class="titel">PAUSE</div>
+    <div class="knopfreihe">
+      <button data-akt="weiter" class="gross">Fortsetzen</button>
+      <button data-akt="einstellungen">Einstellungen</button>
+      <button data-akt="neustart">Neustart</button>
+      <button data-akt="menue">Hauptmenü</button>
+    </div>
+  </div>
+</div>
+
+<!-- Rundenende -->
+<div id="ende" class="schirm aus">
+  <div class="tafel">
+    <div class="titel" id="ende-titel">GERÄUMT</div>
+    <div id="ende-werte"></div>
+    <div class="knopfreihe">
+      <button data-akt="neustart" class="gross">Neue Runde</button>
+      <button data-akt="menue">Hauptmenü</button>
+    </div>
+  </div>
+</div>
+
+<!-- Tod -->
+<div id="tod" class="aus"><div>AUSGESCHALTET</div><small>Neustart in <span id="tod-zeit">3</span></small></div>
+
+<!-- Klick zum Fangen -->
+<div id="fang-hinweis" class="aus"><div class="tafel">Klicken, um weiterzuspielen</div></div>
+
+<!-- Testtafel -->
+<div id="testtafel" class="aus tafel"></div>
+
+<div id="laden" class="schirm"><div class="logo">VOWFIRE</div><div id="laden-text">Lädt …</div></div>
+
+<script type="module" src="src/main.js?v=0.1"></script>
+</body>
+</html>
