@@ -1,34 +1,14 @@
 // Waffe des Spielers: Schießen (Muster, Streuung), Nachladen, Ziehen, Waffe als eigene Bildebene
 import * as THREE from 'three';
-import { ein, tasteFrisch } from './eingabe.js?v=0.4.4';
-import { HAUER } from './waffen_daten.js?v=0.4.4';
-import { klonen, teil } from './modelle.js?v=0.4.4';
-import { wackelFaktor, blitzFaktor, E } from './einstellungen.js?v=0.4.4';
+import { ein, tasteFrisch } from './eingabe.js?v=0.5.0';
+import { HAUER } from './waffen_daten.js?v=0.5.0';
+import { klonen, teil } from './modelle.js?v=0.5.0';
+import { wackelFaktor, blitzFaktor } from './einstellungen.js?v=0.5.0';
+import { Schwarm, BILD } from './schwarm.js?v=0.5.0';
+import { neueProbe } from './material.js?v=0.5.0';
 
 const DEG = Math.PI / 180;
-const V = new THREE.Vector3(), V2 = new THREE.Vector3();
-
-function blitzTextur(form) {
-  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
-  x.translate(64, 64);
-  const g = x.createRadialGradient(0, 0, 0, 0, 0, 60);
-  g.addColorStop(0, 'rgba(255,250,235,1)'); g.addColorStop(0.18, 'rgba(255,215,140,.95)'); g.addColorStop(0.5, 'rgba(255,140,40,.5)'); g.addColorStop(1, 'rgba(255,90,10,0)');
-  x.fillStyle = g;
-  const zacken = [5, 6, 7, 4][form], r = Math.random;
-  x.beginPath();
-  for (let i = 0; i <= zacken * 2; i++) {
-    const a = i / (zacken * 2) * Math.PI * 2 + form; const rad = i % 2 === 0 ? 40 + r() * 22 : 12 + r() * 8;
-    x.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-  }
-  x.fill();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-function seitenBlitz() {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d');
-  const g = x.createLinearGradient(0, 0, 128, 0); g.addColorStop(0, 'rgba(255,245,220,1)'); g.addColorStop(0.35, 'rgba(255,190,90,.8)'); g.addColorStop(1, 'rgba(255,100,20,0)');
-  x.fillStyle = g; x.beginPath(); x.moveTo(0, 32); x.lineTo(20, 14); x.lineTo(128, 30); x.lineTo(128, 34); x.lineTo(20, 50); x.closePath(); x.fill();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
+const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion();
 
 class Feder {
   constructor(k = 160, d = 18) { this.x = 0; this.v = 0; this.k = k; this.d = d; }
@@ -49,41 +29,30 @@ export class Waffe {
     // Bildebene
     this.szene = new THREE.Scene();
     this.kamera = new THREE.PerspectiveCamera(58, 1, 0.01, 10);
-    this.szene.add(new THREE.HemisphereLight(0xdfe6ef, 0x3a3836, 1.4));
-    const sonne = new THREE.DirectionalLight(0xffffff, 2.0); sonne.position.set(0.4, 1, 0.3); this.szene.add(sonne);
-    const rand = new THREE.DirectionalLight(0xffd9b0, 0.8); rand.position.set(-0.6, 0.2, -0.4); this.szene.add(rand);
+    // Licht: dieselben Proben wie die Welt, ins Kamera-System gedreht; dazu die Sonne, wenn der Spieler in ihr steht
+    this.probe = neueProbe(); this.sonne = new THREE.DirectionalLight(0xffffff, 0); this.szene.add(this.sonne, this.sonne.target); this.sonnig = 0;
     this.halter = new THREE.Group(); this.szene.add(this.halter);
-    this.modell = klonen('hauer'); this.halter.add(this.modell);
-    this.modell.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+    this.modell = klonen('hauer', this.probe); this.modell.traverse((o) => { if (o.isMesh && o.material.map) o.material.color.setScalar(1.9); }); this.halter.add(this.modell);
     this.magazinTeil = teil(this.modell, 'magazin'); this.magStart = this.magazinTeil.position.clone();
     this.verschluss = teil(this.modell, 'verschluss'); this.verschlussStart = this.verschluss.position.clone();
     this.muendung = teil(this.modell, 'muendung'); this.auswurf = teil(this.modell, 'auswurf');
-    // Mündungsfeuer: gekreuzte Flächen + Kern
-    this.blitzTex = [0, 1, 2, 3].map(blitzTextur); this.seitTex = seitenBlitz();
-    const bm = () => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    this.blitz = new THREE.Group(); this.muendung.add(this.blitz);
-    this.blitzVorn = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), bm()); this.blitz.add(this.blitzVorn);
-    this.blitzSeiten = [];
-    for (let i = 0; i < 3; i++) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.1), bm()); m.material.map = this.seitTex;
-      m.geometry.translate(0.17, 0, 0); m.rotation.y = Math.PI / 2; const h = new THREE.Group(); h.rotation.z = i * Math.PI / 3; h.add(m); this.blitz.add(h); this.blitzSeiten.push(m);
-    }
-    this.blitz.visible = false; this.blitzZeit = 0;
-    this.vmLicht = new THREE.PointLight(0xffb060, 0, 1.2, 2); this.muendung.add(this.vmLicht);
+    // Mündungsfeuer und Rauchfaden in der Waffen-Ebene
+    this.schwarm = new Schwarm(this.szene, spiel.fxTex.teilchen, 60, new THREE.Vector2(0.01, 0.1)); this.hitze = 0; this.rauchUhr = 0;
+    this.vmLicht = new THREE.PointLight(0xffb060, 0, 1.6, 2); this.muendung.add(this.vmLicht);
     // Rotpunkt
     const pc = document.createElement('canvas'); pc.width = pc.height = 32; const px = pc.getContext('2d');
     const pg = px.createRadialGradient(16, 16, 0, 16, 16, 16); pg.addColorStop(0, 'rgba(255,90,60,1)'); pg.addColorStop(0.25, 'rgba(255,40,20,.9)'); pg.addColorStop(1, 'rgba(255,0,0,0)'); px.fillStyle = pg; px.fillRect(0, 0, 32, 32);
     this.punkt = new THREE.Mesh(new THREE.PlaneGeometry(0.011, 0.011), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc), transparent: true, depthTest: false }));
     this.punkt.renderOrder = 10; this.szene.add(this.punkt);
 
-    this.federZ = new Feder(220, 22); this.federNick = new Feder(170, 16); this.federRoll = new Feder(120, 12); this.federX = new Feder(150, 16);
+    this.federZ = new Feder(220, 22); this.federNick = new Feder(170, 16); this.federRoll = new Feder(120, 12); this.federX = new Feder(150, 16); this.federY = new Feder(130, 13);
     this.sway = { x: 0, y: 0 }; this.bob = 0; this.vsZeit = 9;
-    this.ruhe = new THREE.Vector3(0.2, -0.215, -0.53);
-    this.zielPos = new THREE.Vector3(0, -0.1005, -0.24);
+    this.ruhe = new THREE.Vector3(0.19, -0.205, -0.50); this.seitNeig = 0;
+    this.zielPos = new THREE.Vector3(0, -0.0992, -0.26);
     this.zeigen = true;
   }
 
-  neu() { this.mag = this.w.magazin; this.reserve = this.w.reserve; this.ziehenStart(); this.schussIndex = 0; this.kick.nick = this.kick.gier = 0; }
+  neu() { this.mag = this.w.magazin; this.reserve = this.w.reserve; this.ziehenStart(); this.schussIndex = 0; this.salve = 0; this.zielen = 0; this.cooldown = 0; this.autoNachladen = 0; this.hitze = 0; this.schwarm.leeren(); this.kick.nick = this.kick.gier = 0; }
   ziehenStart() { this.zustand = 'ziehen'; this.zeit = 0; }
 
   get muster() { return this.w.muster; }
@@ -130,9 +99,9 @@ export class Waffe {
 
   nachladeTon() {
     const k = this.zeit / this.nachladeDauer, m = this.tonMarken;
-    if (!m.raus && k > 0.14) { m.raus = true; this.spiel.ton.spielen('magRaus', { laut: 0.6 }); }
-    if (!m.rein && k > 0.55) { m.rein = true; this.spiel.ton.spielen('magRein', { laut: 0.7 }); }
-    if (this.leerNachladen && !m.versch && k > 0.78) { m.versch = true; this.spiel.ton.spielen('verschluss', { laut: 0.6 }); }
+    if (!m.raus && k > 0.14) { m.raus = true; this.spiel.ton.spielen('magRaus', { laut: 0.6 }); this.federRoll.stoss(1.2); }
+    if (!m.rein && k > 0.55) { m.rein = true; this.spiel.ton.spielen('magRein', { laut: 0.7 }); this.federY.stoss(0.35); this.federNick.stoss(0.9); }
+    if (this.leerNachladen && !m.versch && k > 0.78) { m.versch = true; this.spiel.ton.spielen('verschluss', { laut: 0.6 }); this.federZ.stoss(0.7); this.federRoll.stoss(-1.4); }
   }
 
   streuung(sp) {
@@ -170,17 +139,10 @@ export class Waffe {
     // Bildebene
     this.federZ.stoss(1.3); this.federNick.stoss(1.0 + Math.random() * 0.3); this.federRoll.stoss((Math.random() - 0.3) * 1.6); this.federX.stoss((Math.random() - 0.5) * 0.4);
     this.vsZeit = 0;
-    this.blitz.visible = true; this.blitzZeit = 0.025 + Math.random() * 0.02;
-    const f = Math.floor(Math.random() * 4);
-    this.blitzVorn.material.map = this.blitzTex[f]; this.blitzVorn.material.needsUpdate = true;
-    const bf = blitzFaktor();
-    const sc = (0.8 + Math.random() * 0.5) * bf;
-    this.blitz.scale.set(sc, sc, sc); this.blitz.rotation.z = Math.random() * Math.PI;
-    for (const sm of this.blitzSeiten) { sm.scale.set(0.6 + Math.random() * 0.8, 1, 1); sm.material.opacity = 0.7 + Math.random() * 0.3; }
-    this.vmLicht.intensity = 3 * bf;
-    // Licht in der Welt
+    this.hitze = Math.min(1, this.hitze + 0.09); this.muendungsfeuer();
+    // Licht in der Welt: schwach, damit Dauerfeuer nicht flackert
     const mw = this.muendungWelt();
-    spiel.effekte.licht(mw, 0xffb066, 1.4, 3.2, 0.04);
+    spiel.effekte.licht(mw, 0xffb066, 1.8, 4, 0.05);
     // Hülse
     const aw = this.auswurfWelt();
     const rechts = V.set(1, 0, 0).applyQuaternion(spiel.kamera.quaternion);
@@ -193,6 +155,15 @@ export class Waffe {
     if (this.mag === 0 && (this.reserve > 0 || spiel.test.unendlich)) this.autoNachladen = 0.22;
   }
 
+  muendungsfeuer() {
+    const b = blitzFaktor(), m = this.muendungHand(), S = this.schwarm, z = 1 - this.zielen * 0.35, d = V2.set(0, 0, -1).transformDirection(this.halter.matrixWorld);
+    S.neu({ p: m, leben: 0.032 + Math.random() * 0.014, groesse: (0.20 + Math.random() * 0.12) * z, alpha: 1.5 * b, add: 1, bild: BILD.blitz + Math.floor(Math.random() * 4), farbe: [2.2, 2, 1.8] });
+    for (let i = 0; i < 3; i++) { const w = this.blitzDreh = (this.blitzDreh || 0) + 2.09 + (i ? 0 : Math.random()), l = (0.10 + Math.random() * 0.10) * z, ri = V.set(Math.cos(w) * 0.75, Math.sin(w) * 0.75, 0).add(d).normalize(); S.neu({ p: m.clone().addScaledVector(ri, l * 0.45), leben: 0.034, groesse: l * 0.55, alpha: 1.4 * b, add: 1, bild: BILD.flamme + (i & 1), strecke: ri.clone().multiplyScalar(l), farbe: [2.2, 2, 1.8] }); }
+    S.neu({ p: m, leben: 0.05, groesse: 0.55 * z, alpha: 0.5 * b, add: 1, bild: BILD.schein, farbe: [0.9, 0.45, 0.15] });
+    this.vmLicht.intensity = 0.55 * b;
+  }
+  muendungHand() { this.halter.updateMatrixWorld(true); return this.muendung.getWorldPosition(new THREE.Vector3()); }
+
   muendungWelt() {
     this.halter.updateMatrixWorld(true);
     const p = new THREE.Vector3(); this.muendung.getWorldPosition(p);
@@ -203,10 +174,19 @@ export class Waffe {
     return p.applyMatrix4(this.spiel.kamera.matrixWorld);
   }
 
+  // Licht der Umgebung auf Waffe und Werkzeuge
+  licht(dt, k) {
+    const sp = this.spiel, w = sp.welt; if (!w.proben) return; Q.copy(k.quaternion).invert();
+    V.set(0.12, -0.15, -0.4).applyQuaternion(k.quaternion).add(k.position); w.proben.setzen(this.probe, V.x, V.y, V.z, Math.min(1, dt * 9), Q);
+    const zu = V2.subVectors(sp.sonne.position, sp.sonne.target.position).normalize(), frei = sp.sonne.intensity > 0 && !w.strahl(V, zu, 60) ? 1 : 0; this.sonnig += (frei - this.sonnig) * Math.min(1, dt * 10);
+    this.sonne.color.copy(sp.sonne.color); this.sonne.intensity = sp.sonne.intensity * this.sonnig; this.sonne.position.copy(zu).applyQuaternion(Q).multiplyScalar(5);
+    this.szene.environmentRotation.setFromQuaternion(Q);
+  }
+
   // ---------- je Bild (Bewegung der Waffe) ----------
   bild(dt, sp, mausDx, mausDy) {
     const wf = Math.max(0.35, wackelFaktor());
-    for (const f of [this.federZ, this.federNick, this.federRoll, this.federX]) f.tick(Math.min(dt, 1 / 30));
+    for (const f of [this.federZ, this.federNick, this.federRoll, this.federX, this.federY]) f.tick(Math.min(dt, 1 / 30));
     // Nachziehen bei Mausbewegung
     const zielK = this.zielen;
     this.sway.x += (-mausDx * 0.00009 - this.sway.x) * Math.min(1, dt * 10);
@@ -217,12 +197,17 @@ export class Waffe {
     this.bob += dt * (6 + v * 5) * (v > 0.05 ? 1 : 0.3);
     const ba = (0.004 + v * 0.012) * (1 - zielK * 0.85) * wf;
     const bobX = Math.sin(this.bob) * ba, bobY = -Math.abs(Math.cos(this.bob)) * ba * 0.8;
+    // seitlich laufen: Waffe neigt sich; Sprung und Landung drücken sie nach
+    const seit = (sp.vel.x * Math.cos(sp.gier) - sp.vel.z * Math.sin(sp.gier)) / 5.4; this.seitNeig += (THREE.MathUtils.clamp(seit, -1, 1) - this.seitNeig) * Math.min(1, dt * 7);
+    if (sp.stoss) { this.federY.stoss(-sp.stoss * wf); this.federNick.stoss(-sp.stoss * 1.2 * wf); sp.stoss = 0; }
     const atem = Math.sin(performance.now() / 1000 * 1.3) * 0.0015 * (1 - zielK);
 
     const pos = new THREE.Vector3().lerpVectors(this.ruhe, this.zielPos, easeInOut(zielK));
     // Ziehen: von unten hoch
     let dzN = 0, dzY = 0, rotX = 0, rotZ = 0;
     if (this.zustand === 'ziehen') { const k = easeOut(Math.min(1, this.zeit / this.w.ziehen)); dzY = -(1 - k) * 0.25; rotX = -(1 - k) * 0.9; rotZ = (1 - k) * 0.4; }
+    // Werkzeug in Gebrauch: Gewehr sinkt aus dem Bild
+    this.weg = (this.weg || 0) + ((this.spiel.faehigkeitAktiv() ? 1 : 0) - (this.weg || 0)) * Math.min(1, dt * 14); if (this.weg > 0.01) { dzY -= this.weg * 0.34; rotX -= this.weg * 0.7; rotZ += this.weg * 0.35; }
     // Nachladen ohne Hände: kippen, Magazin raus, neues rein, Verschluss
     this.magazinTeil.position.copy(this.magStart); this.magazinTeil.visible = true;
     this.verschluss.position.copy(this.verschlussStart);
@@ -235,17 +220,20 @@ export class Waffe {
       if (k > 0.55 && k < 0.6) { rotX -= 0.06; }
       if (this.leerNachladen && k > 0.74 && k < 0.84) { const m = (k - 0.74) / 0.1; this.verschluss.position.z += Math.sin(m * Math.PI) * 0.045; rotZ -= Math.sin(m * Math.PI) * 0.05; }
     }
-    // Verschluss zuckt beim Schuss
-    this.vsZeit += dt; if (this.vsZeit < 0.06) this.verschluss.position.z += Math.sin(this.vsZeit / 0.06 * Math.PI) * 0.035;
+    // Verschluss zuckt beim Schuss, bleibt bei leerem Magazin offen
+    if (this.mag === 0 && !(this.zustand === 'nachladen' && this.zeit / this.nachladeDauer > 0.82)) this.verschluss.position.z += 0.03;
+    this.vsZeit += dt; if (this.vsZeit < 0.06) this.verschluss.position.z += Math.sin(this.vsZeit / 0.06 * Math.PI) * 0.035 * (this.mag ? 1 : 0);
 
     const rz = this.federZ.x * 0.03 * (1 - zielK * 0.4);
-    this.halter.position.set(pos.x + bobX + this.sway.x + this.federX.x * 0.004, pos.y + bobY + atem + this.sway.y + dzY, pos.z + rz + dzN);
-    this.halter.rotation.set(this.federNick.x * 0.05 * (1 - zielK * 0.5) + rotX + this.sway.y * 1.5, this.sway.x * 2 + this.federX.x * 0.01, this.federRoll.x * 0.03 + rotZ + this.sway.x * -1.2);
+    this.halter.position.set(pos.x + bobX + this.sway.x + this.federX.x * 0.004, pos.y + bobY + atem + this.sway.y + dzY + this.federY.x * 0.05 * (1 - zielK * 0.7) + (sp.amBoden ? 0 : THREE.MathUtils.clamp(-sp.vel.y * 0.003, -0.012, 0.012) * wf), pos.z + rz + dzN);
+    this.halter.rotation.set(this.federNick.x * 0.05 * (1 - zielK * 0.5) + rotX + this.sway.y * 1.5, this.sway.x * 2 + this.federX.x * 0.01, this.federRoll.x * 0.03 + rotZ + this.sway.x * -1.2 - this.seitNeig * 0.05 * (1 - zielK * 0.8) * wf);
     // Rotpunkt
     this.punkt.position.set(0, 0, -0.6);
     this.punkt.visible = zielK > 0.85 && this.zustand !== 'nachladen';
-    // Blitz nur 1-2 Bilder
-    if (this.blitz.visible) { this.blitzZeit -= dt; if (this.blitzZeit <= 0) this.blitz.visible = false; }
+    // heißer Lauf raucht nach
+    this.hitze = Math.max(0, this.hitze - dt * 0.28); this.rauchUhr -= dt;
+    if (this.hitze > 0.35 && this.seitSchuss > 0.12 && this.rauchUhr <= 0) { this.rauchUhr = 0.05; const u = this.spiel.effekte.beleuchtet([0.75, 0.75, 0.78], V.copy(this.spiel.kamera.position)); this.schwarm.neu({ p: this.muendungHand(), v: V2.set((Math.random() - 0.5) * 0.05, 0.16, 0.02), leben: 0.9, groesse: 0.022, wachs: 3.5, alpha: 0.22 * this.hitze, bild: Math.floor(Math.random() * 4), farbe: u, ein: 0.15, drehV: 1 }); }
+    this.schwarm.tick(dt);
     this.vmLicht.intensity *= Math.exp(-dt * 40);
     // Sichtfeld der Bildebene
     this.kamera.fov = 58 - zielK * 10; this.kamera.updateProjectionMatrix();

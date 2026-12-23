@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vowfire</title>
-<link rel="stylesheet" href="stil.css?v=0.4.4">
+<link rel="stylesheet" href="stil.css?v=0.5.0">
 <link rel="icon" href="data:,">
 <script type="importmap">
 { "imports": {
@@ -22,14 +22,14 @@
   <div id="treffermarke"></div>
   <div id="richtung"></div>
   <div id="vignette"></div>
-  <div id="ziehen-hinweis"></div>
   <div id="oben">
     <div id="runde-info"><span id="runde-zeit">0:00</span><span id="runde-gegner"></span></div>
     <div id="meldungen"></div>
   </div>
-  <div id="leben-box" class="tafel"><div class="titel">LEBEN</div><div id="leben-zahl">100</div><div class="balken"><div id="leben-balken"></div></div></div>
+  <div id="leben-box"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 2h5v5.5H18v5h-5.5V18h-5v-5.5H2v-5h5.5z" fill="currentColor"/></svg><div id="leben-zahl">100</div><div class="balken"><div id="leben-spur"></div><div id="leben-balken"></div></div></div>
   <div id="faehigkeiten"></div>
-  <div id="muni-box" class="tafel"><div class="titel" id="waffen-name">HAUER</div><div><span id="muni-mag">25</span><span id="muni-res"> / 75</span></div><div id="nachlade-hinweis"></div></div>
+  <div id="muni-box"><div><span id="muni-mag">25</span><span id="muni-res">75</span></div><div id="muni-striche"></div><div class="titel" id="waffen-name">HAUER</div></div>
+  <div id="nachlade-hinweis"></div><div id="nachlade-balken"><i></i></div>
   <div id="zahlen"></div>
   <div id="xray-hinweis"></div>
   <div id="fps" class="aus"></div>
@@ -38,11 +38,12 @@
 <!-- Menü -->
 <div id="menue" class="schirm">
   <div class="menue-links">
-    <div class="logo">VOWFIRE</div>
-    <div class="unterzeile">Taktischer Helden-Shooter · Graubox</div>
+    <svg class="logo" viewBox="0 0 560 84" role="img" aria-label="VOWFIRE"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="84"><stop offset="0" stop-color="#ffb070"/><stop offset="1" stop-color="#ff6a1a"/></linearGradient><mask id="lm"><rect width="560" height="84" fill="#fff"/><path d="M-6 63L566 41" stroke="#000" stroke-width="5"/></mask></defs>
+  <g fill="none" stroke-width="15" stroke-miterlimit="6" mask="url(#lm)"><g stroke="#f1eee8"><path d="M7 2l25 74h4L61 2"/><path d="M86 24l16-14h26l16 14v36l-16 14h-26L86 60z"/><path d="M167 2l15 74h4l17-50 17 50h4l15-74"/></g><g stroke="url(#lg)"><path d="M272 82V10h50M272 42h40"/><path d="M349 2v80"/><path d="M379 82V10h32l12 11v17l-12 11h-32M406 49l19 33"/><path d="M505 10h-51v64h51M454 42h42"/></g></g></svg>
+    <div class="unterzeile">Taktischer Helden-Shooter</div>
     <div class="knopfreihe">
-      <button data-akt="spielen" class="gross">Spielen · Räumen</button>
-      <button data-akt="stand">Schießstand</button>
+      <button data-akt="spielen" class="gross">Spielen<small>Räumen · 5 Gegner</small></button>
+      <button data-akt="stand">Schießstand<small>Zielen üben</small></button>
       <button data-akt="einstellungen">Einstellungen</button>
       <button data-akt="steuerung">Steuerung</button>
       <button data-akt="konto">Konto &amp; Werte</button>
@@ -57,19 +58,9 @@
     </div>
     <div class="version" id="version"></div>
   </div>
-  <div class="menue-rechts">
-    <div class="heldenkarte tafel">
-      <div class="titel">HELD</div>
-      <div class="heldname">REBAR</div>
-      <div class="heldrolle">Kampfingenieurin · formt das Gefecht um</div>
-      <canvas id="held-vorschau" width="420" height="260"></canvas>
-      <div class="faehigkeit-liste">
-        <div><b>C</b> Schnellbeton <i>Kartusche schäumt zu hüfthoher Deckung auf. 2 Ladungen.</i></div>
-        <div><b>Q</b> Ankerbolzen <i>Stahlseil auf Wand oder Decke, zieht dich hin. Schwung bleibt.</i></div>
-        <div><b>E</b> Klopfprobe <i>Hammerschlag zeigt Gegner auf deiner Ebene durch Wände. Sie hören dich.</i></div>
-        <div><b>X</b> Abriss <i>Ulti. Sprengt Bruchwände (Rissmuster) und Deckung auf. Neue Wege.</i></div>
-      </div>
-    </div>
+  <div class="heldenkarte">
+    <div class="held-kopf"><span class="titel">HELD</span><span class="heldname">REBAR</span><span class="heldrolle">Kampfingenieurin · formt das Gefecht um</span></div>
+    <div class="faehigkeit-liste" id="faehigkeit-liste"></div>
   </div>
 </div>
 
@@ -166,8 +157,9 @@
 <!-- Testtafel -->
 <div id="testtafel" class="aus tafel"></div>
 
-<div id="laden" class="schirm"><div class="logo">VOWFIRE</div><div id="laden-text">Lädt …</div></div>
+<div id="laden" class="schirm"><svg class="logo" viewBox="0 0 560 84" role="img" aria-label="VOWFIRE"><defs><linearGradient id="lgb" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="84"><stop offset="0" stop-color="#ffb070"/><stop offset="1" stop-color="#ff6a1a"/></linearGradient><mask id="lmb"><rect width="560" height="84" fill="#fff"/><path d="M-6 63L566 41" stroke="#000" stroke-width="5"/></mask></defs>
+  <g fill="none" stroke-width="15" stroke-miterlimit="6" mask="url(#lmb)"><g stroke="#f1eee8"><path d="M7 2l25 74h4L61 2"/><path d="M86 24l16-14h26l16 14v36l-16 14h-26L86 60z"/><path d="M167 2l15 74h4l17-50 17 50h4l15-74"/></g><g stroke="url(#lgb)"><path d="M272 82V10h50M272 42h40"/><path d="M349 2v80"/><path d="M379 82V10h32l12 11v17l-12 11h-32M406 49l19 33"/><path d="M505 10h-51v64h51M454 42h42"/></g></g></svg><div class="lade-balken"><i id="laden-balken"></i></div><div id="laden-text">Lädt …</div></div>
 
-<script type="module" src="src/main.js?v=0.4.4"></script>
+<script type="module" src="src/main.js?v=0.5.0"></script>
 </body>
 </html>

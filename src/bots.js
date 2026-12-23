@@ -1,6 +1,6 @@
 // Bots: Wache, Bemerken (Sicht/Gehör), Gefecht aus Deckung, Suchen. Kein Schummeln: nur Gesehenes/Gehörtes.
 import * as THREE from 'three';
-import { klonen, teil, eigeneMaterialien } from './modelle.js?v=0.4.4';
+import { botBauen, gewehrBauen } from './modelle.js?v=0.5.0';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3();
@@ -50,21 +50,11 @@ export class Bot {
     this.routeI = 0;
     this.start = opt.pos;
     this.wurzel = new THREE.Group(); spiel.szene.add(this.wurzel);
-    this.modell = klonen('bot'); eigeneMaterialien(this.modell); this.wurzel.add(this.modell);
-    this.modell.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    this.k = botBauen(); this.modell = this.k.wurzel; this.p = this.k.p; this.wurzel.add(this.modell);
     this.schatten = new THREE.Mesh(BODEN_GEO, BODEN_MAT); this.schatten.rotation.x = -Math.PI / 2; this.schatten.position.y = 0.02; this.schatten.renderOrder = 1; this.wurzel.add(this.schatten);
-    this.p = {}; for (const n of ['becken', 'rumpf', 'kopf', 'bein_L', 'bein_R', 'knie_L', 'knie_R', 'arm_L', 'arm_R']) this.p[n] = teil(this.modell, n);
-    this.ruheRumpf = this.p.rumpf.position.clone(); this.ruheBecken = this.p.becken.position.clone();
-    if (this.puppe) this.modell.traverse((o) => { if (o.isMesh && o.material.name === 'Bot_Rot') o.material.color.setHex(0x9a5a3a); });
+    this.ruheRumpf = this.p.rumpf.position.clone(); this.ruheBecken = this.p.becken.position.clone(); this.ruheBein = this.p.bein_L.position.y;
     // Waffe in der Hand
-    this.waffe = klonen('hauer'); const halter = teil(this.modell, 'waffe_halter');
-    if (!this.puppe) { halter.add(this.waffe); this.muendung = teil(this.waffe, 'muendung'); }
-    // Umriss für Klopfprobe (durch Wände sichtbar)
-    this.xrayMat = new THREE.MeshBasicMaterial({ color: 0xff8a3d, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending });
-    this.xrayTeile = [];
-    const meshes = []; this.modell.traverse((o) => { if (o.isMesh) meshes.push(o); });
-    meshes.forEach((o) => { { const x = new THREE.Mesh(o.geometry, this.xrayMat); x.renderOrder = 20; x.visible = false; x.frustumCulled = false; o.add(x); this.xrayTeile.push(x); } });
-    this.trefferZeigen = [];
+    if (!this.puppe) { this.gewehr = gewehrBauen(this.k.mat.userData.probe); this.muendung = this.gewehr.muendung; this.gewehrV = new THREE.Vector3(); }
     this.zuruecksetzen();
   }
 
@@ -84,8 +74,11 @@ export class Bot {
     this.wahrTakt = Math.random() * 0.1; this.festsitz = 0; this.altPos = this.pos.clone();
     this.wartet = zufall(0.5, 2);
     this.wurzel.visible = true; this.wurzel.rotation.set(0, 0, 0); this.wurzel.scale.set(1, 1, 1); if (this.schatten) this.schatten.visible = true;
-    this.tempo = 0;
-    this.aktualisieren(0);
+    this.tempo = 0; this.huefte = 0; this.neigung = 0; this.blitz = 0; this.nachladen = 0; this.zuVor = this.pos.clone();
+    for (const n of Object.values(this.p)) n.rotation.set(0, 0, 0);
+    if (this.gewehr) { this.p.waffe_halter.add(this.gewehr.netz); this.gewehr.netz.position.set(0, 0, 0); this.gewehr.netz.rotation.set(0, 0, 0); this.gewehrLos = false; }
+    this.k.mat.userData.treffer.uTreffer.value = 0; this.k.mat.userData.treffer.uLeucht.value = 1;
+    this.aktualisieren(0); this.bild(0);
   }
 
   get d() { return SCHWIERIGKEIT[this.spiel.einst.schwierigkeit] || SCHWIERIGKEIT.mittel; }
@@ -118,7 +111,7 @@ export class Bot {
 
   treffer(schaden, zone, richtung, punkt, vonSpieler) {
     if (this.tot) return false;
-    this.leben -= schaden; this.zuck = 1; this.zuckRi = Math.random() < 0.5 ? -1 : 1;
+    this.leben -= schaden; this.zuck = 1; this.blitz = 1; this.zuckRi = Math.random() < 0.5 ? -1 : 1;
     this.spiel.effekte.splitter(punkt, richtung.clone().negate(), zone === 'kopf' ? 0xff3344 : BOT_FARBE, zone === 'kopf');
     if (vonSpieler && !this.puppe) {
       // weiß jetzt grob, woher es kam
@@ -136,6 +129,8 @@ export class Bot {
     this.todRi = Math.atan2(richtung.x, richtung.z) - this.gier;
     if (this.deckung) { this.deckung.besetzt = null; this.deckung = null; }
     this.spiel.ton.spielen('bruch', { pos: this.pos, laut: 0.5 });
+    // Gewehr fällt aus der Hand
+    if (this.gewehr) { const n = this.gewehr.netz; this.spiel.szene.attach(n); this.gewehrLos = true; this.gewehrV.set(richtung.x * 1.5 + (Math.random() - 0.5), 1.6, richtung.z * 1.5 + (Math.random() - 0.5)); }
   }
 
   // Wahrnehmung -------------
@@ -185,6 +180,8 @@ export class Bot {
   }
 
   gefechtStart() {
+    // Nachbarn rufen: sie wissen nur ungefähr, wo etwas ist
+    if (this.zustand !== 'gefecht' && this.wissen.letzte) for (const b of this.spiel.bots) if (b !== this && !b.tot && !b.puppe && b.zustand !== 'gefecht' && b.pos.distanceTo(this.pos) < 13) b.rufZeit = zufall(0.5, 1.1), b.rufZiel = this.wissen.letzte.clone();
     this.zustand = 'gefecht'; this.phase = 'hin'; this.zyklen = 0; this.deckungWaehlen();
   }
 
@@ -261,6 +258,7 @@ export class Bot {
     if (this.puppe) { this.puppeTick(dt); this.aktualisieren(dt); return; }
     if (spiel.test.botsAus) { this.tempo = 0; this.aktualisieren(dt); return; }
 
+    if (this.rufZeit > 0) { this.rufZeit -= dt; if (this.rufZeit <= 0) this.hoeren(this.rufZiel, 99, 'ruf'); }
     this.wahrTakt -= dt;
     if (this.wahrTakt <= 0) { this.sehen(0.1); this.wahrTakt = 0.1; }
     this.cooldown -= dt; this.phaseZeit += dt;
@@ -375,13 +373,14 @@ export class Bot {
     const ziel = Math.random() < 0.18 ? spiel.augePos().clone() : new THREE.Vector3(sp.pos.x, sp.pos.y + 1.15 - sp.duck * 0.35, sp.pos.z);
     const mund = this.muendungWelt();
     const dir = new THREE.Vector3().subVectors(ziel, mund).normalize();
-    let s = d.streu + (bewegt ? 2.5 : 0) + (sp.tempo > 3 ? 0.8 : 0); s *= DEG;
+    // erste Schüsse nach dem Entdecken sind ungenau, danach schießt der Bot sich ein
+    let s = d.streu * (1 + 1.5 * Math.max(0, 1 - this.zielZeit / 0.9)) + (bewegt ? 2.5 : 0) + (sp.tempo > 3 ? 0.8 : 0); s *= DEG;
     const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * s;
     const rechts = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
     const hoch = new THREE.Vector3().crossVectors(rechts, dir);
     dir.addScaledVector(rechts, Math.cos(a) * r).addScaledVector(hoch, Math.sin(a) * r).normalize();
     spiel.botSchuss(this, mund, dir, d.schaden);
-    this.zuck = Math.max(this.zuck, 0.25);
+    this.rueckstoss = 1;
   }
 
   muendungWelt() {
@@ -399,44 +398,69 @@ export class Bot {
     this.gier = 0; this.zielGier = 0;
   }
 
-  // Bild/Pose aus Zustand
+  // Pose aus Zustand (fester Takt, weil die Trefferzonen an den Knochen hängen)
   aktualisieren(dt) {
-    const w = this.wurzel;
+    const w = this.wurzel, p = this.p;
     w.position.copy(this.pos); w.rotation.y = this.gier;
-    if (this.tot) {
-      const k = Math.min(1, this.todZeit / 0.55);
-      const e = k * k * (3 - 2 * k);
-      this.schatten.visible = false;
-      w.rotation.x = -e * Math.PI / 2 * Math.cos(this.todRi || 0) * 0.95;
-      w.rotation.z = e * Math.PI / 2 * Math.sin(this.todRi || 0) * 0.95;
-      if (this.todZeit > 4.3) { const s = Math.max(0, 1 - (this.todZeit - 4.3) / 0.7); w.position.y -= (1 - s) * 0.4; if (s <= 0) { w.visible = false; this.weg = true; } }
-      return;
-    }
-    // Laufen: Beine pendeln
-    const v = Math.min(1, this.tempo / 4.5);
-    this.lauf += dt * (4 + this.tempo * 2.2);
-    const sw = Math.sin(this.lauf) * 0.6 * v;
-    const du = this.duck;
-    const kL = Math.max(0, -Math.sin(this.lauf)) * 0.9 * v, kR = Math.max(0, Math.sin(this.lauf)) * 0.9 * v;
-    this.p.bein_L.rotation.x = sw * (1 - du) + du * 1.2; this.p.knie_L.rotation.x = -kL * (1 - du) - du * 2.02;
-    this.p.bein_R.rotation.x = -sw * (1 - du) - du * 0.1; this.p.knie_R.rotation.x = -kR * (1 - du) - du * 1.47;
-    this.p.arm_L.rotation.x = Math.sin(this.lauf) * 0.05 * v; this.p.arm_R.rotation.x = -Math.sin(this.lauf) * 0.05 * v;
-    this.p.becken.position.y = this.ruheBecken.y - du * 0.42;
-    this.p.rumpf.position.y = this.ruheRumpf.y - du * 0.42 + Math.abs(Math.cos(this.lauf)) * 0.03 * v;
+    if (this.tot) { this.sturz(dt); return; }
+    // Hüfte und Beine zeigen in Laufrichtung, der Oberkörper bleibt am Ziel
+    const vx = this.pos.x - this.zuVor.x, vz = this.pos.z - this.zuVor.z, weit = Math.hypot(vx, vz); this.zuVor.copy(this.pos);
+    let ri = 0, rueck = 1;
+    if (weit > 1e-4 && dt > 0 && this.tempo > 0.3) { ri = Math.atan2(-vx, -vz) - this.gier; ri = Math.atan2(Math.sin(ri), Math.cos(ri)); if (Math.abs(ri) > 1.75) { ri = Math.atan2(Math.sin(ri + Math.PI), Math.cos(ri + Math.PI)); rueck = -1; } }
+    const g = Math.min(1, dt * 9), v = this.vGlatt = (this.vGlatt || 0) + (Math.min(1, this.tempo / 4.5) - (this.vGlatt || 0)) * Math.min(1, dt * 8);
+    this.huefte += (THREE.MathUtils.clamp(ri, -1.1, 1.1) - this.huefte) * g; this.neigung += (v * rueck - this.neigung) * g;
+    this.lauf += dt * (1.2 + this.tempo * 2.15) * rueck;
+    const du = this.duck, st = 1 - du, l = this.lauf, sn = Math.sin(l), cs = Math.cos(l);
+    // Schrittzyklus: Schwungbein beugt das Knie, Standbein bleibt fast gerade
+    const knie = (ph) => (Math.max(0, Math.sin(ph)) ** 1.4 * 1.15 + 0.10) * v, atem = Math.sin(this.spiel.zeit * 1.7 + this.start[0]) * (1 - v);
+    p.bein_L.rotation.set((sn * 0.62 * v + 0.05 * v) * st + du * 1.2, this.huefte, 0.03 * st); p.knie_L.rotation.x = -knie(l + 1.9) * st - du * 2.02;
+    p.bein_R.rotation.set((-sn * 0.62 * v + 0.05 * v) * st - du * 0.1, this.huefte, -0.03 * st); p.knie_R.rotation.x = -knie(l + 1.9 + Math.PI) * st - du * 1.47;
+    const hub = Math.abs(cs) * 0.045 * v * st, wieg = sn * 0.05 * v;
+    p.becken.position.y = this.ruheBecken.y - du * 0.42 + hub - 0.02 * v; p.becken.rotation.set(-0.05 * this.neigung, this.huefte * 0.8 + sn * 0.10 * v, cs * 0.035 * v);
+    p.bein_L.position.y = p.bein_R.position.y = this.ruheBein + hub * 0.5 - 0.02 * v;
+    p.rumpf.position.y = this.ruheRumpf.y - du * 0.42 + hub - 0.02 * v + atem * 0.004;
+    p.rumpf.position.x = wieg * 0.35;
     // Oberkörper zielt
     let nick = 0;
     if (this.zustand === 'gefecht' && this.sieht) {
       const a = this.spiel.augePos(); const dy = a.y - (this.pos.y + 1.3 - du * 0.42); const dh = Math.hypot(a.x - this.pos.x, a.z - this.pos.z);
       nick = Math.atan2(dy, dh);
     }
-    this.nick += (nick - this.nick) * Math.min(1, dt * 8);
-    this.p.rumpf.rotation.x = this.nick * 0.9 + du * 0.15 - this.zuck * 0.25;
-    this.p.rumpf.rotation.z = this.zuck * 0.18 * this.zuckRi;
-    // Umriss
-    const xr = this.xray > 0;
-    for (const x of this.xrayTeile) x.visible = xr;
-    if (xr) this.xrayMat.opacity = 0.35 + 0.25 * Math.sin(performance.now() / 90);
+    this.nick += (nick - this.nick) * Math.min(1, dt * 8); this.rueckstoss = Math.max(0, (this.rueckstoss || 0) - dt * 11);
+    const taumel = this.taub > 0 ? Math.sin(this.spiel.zeit * 7) * 0.16 * Math.min(1, this.taub) : 0, ruhig = this.zustand === 'wache' || this.zustand === 'puppe' ? 1 : 0;
+    this.locker = (this.locker || 0) + (ruhig - (this.locker || 0)) * Math.min(1, dt * 4);
+    p.rumpf.rotation.set(this.nick * 0.9 + du * 0.15 - this.zuck * 0.28 - 0.13 * this.neigung + this.rueckstoss * 0.035 - Math.abs(taumel) * 1.6, -sn * 0.07 * v, this.zuck * 0.2 * this.zuckRi + taumel);
+    p.kopf.rotation.set(-this.nick * 0.25 + 0.10 * this.neigung + this.zuck * 0.35, ruhig ? Math.sin(this.spiel.zeit * 0.6 + this.start[1]) * 0.45 : 0, -taumel * 0.8);
+    // Arme: Gewehr locker gesenkt auf Wache, im Anschlag beim Kampf; beide Arme drehen gemeinsam, damit die Hände am Gewehr bleiben
+    const senk = this.puppe ? 0 : this.locker * -0.34, nl = this.nachladen > 0 ? Math.sin(Math.min(1, this.nachladen / 2) * Math.PI) : 0;
+    p.arm_R.rotation.x = p.arm_L.rotation.x = p.waffe_halter.rotation.x = 0; p.arm_L.rotation.x = -nl * 0.7; this.senk = senk;
+    p.arm_L.rotation.x += senk + this.rueckstoss * 0.04; p.arm_R.rotation.x = senk + this.rueckstoss * 0.05;
+    const h = p.waffe_halter, H = this.ruheHalter ||= h.position.clone(), S0 = p.arm_R.position, c = Math.cos(senk), sS = Math.sin(senk), hy = H.y - S0.y, hz = H.z - S0.z;
+    h.position.set(H.x, S0.y + hy * c - hz * sS, S0.z + hy * sS + hz * c + this.rueckstoss * 0.05); h.rotation.x = senk + nl * 0.5;
   }
 
-  entfernen() { this.wurzel.parent && this.wurzel.parent.remove(this.wurzel); if (this.deckung) this.deckung.besetzt = null; }
+  // Zusammenbrechen: Knie geben nach, dann kippt der Körper in Schussrichtung und federt einmal nach
+  sturz(dt) {
+    const w = this.wurzel, p = this.p, t = this.todZeit, z = (a, b) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+    const ein = z(0, 0.28), fall = Math.min(1, Math.max(0, (t - 0.10) / 0.52)) ** 2.1, nach = t > 0.62 ? Math.exp(-(t - 0.62) * 9) * Math.sin((t - 0.62) * 24) * 0.07 : 0, e = fall - Math.max(0, nach);
+    this.schatten.visible = false; const ri = this.todRi || 0;
+    w.rotation.x = -e * Math.PI / 2 * Math.cos(ri) * 0.97; w.rotation.z = e * Math.PI / 2 * Math.sin(ri) * 0.97; w.position.y += e * 0.13;
+    const beuge = ein * (1 - fall * 0.55);
+    p.bein_L.rotation.set(beuge * 0.75, 0.15 * e, 0.16 * e); p.knie_L.rotation.x = -beuge * 1.45; p.bein_R.rotation.set(beuge * 0.45, -0.25 * e, -0.24 * e); p.knie_R.rotation.x = -beuge * 1.15 - 0.2 * e;
+    for (const [n, r] of [['becken', this.ruheBecken.y], ['rumpf', this.ruheRumpf.y]]) p[n].position.y = r - beuge * 0.20; p.bein_L.position.y = p.bein_R.position.y = this.ruheBein - beuge * 0.20;
+    p.rumpf.rotation.set(ein * 0.30 * (1 - e) - 0.10 * e, 0.22 * e, 0.10 * e); p.kopf.rotation.set(-0.35 * ein + 0.25 * e, 0.5 * e, 0.2 * e);
+    p.arm_L.rotation.set(-1.25 * e, 0.2 * e, -0.55 * e); p.arm_R.rotation.set(-1.4 * e, 0, 0.45 * e);
+    if (this.gewehrLos) { const n = this.gewehr.netz, b = this.welt.boden(n.position.x, n.position.z, 0, n.position.y + 0.4) + 0.05; if (n.position.y > b || this.gewehrV.y > 0) { this.gewehrV.y -= 9.8 * dt; n.position.addScaledVector(this.gewehrV, dt); n.rotation.z += dt * 3.2 * Math.min(1, Math.max(0, n.position.y - b) * 4); if (n.position.y <= b) { n.position.y = b; this.gewehrV.set(0, 0, 0); n.rotation.set(0, n.rotation.y, Math.PI / 2 * 0.96); this.spiel.ton.spielen('einschlagMetall', { pos: n.position, laut: 0.35, tonhoehe: 0.6 }); } } }
+    if (t > 4.3) { const s = Math.max(0, 1 - (t - 4.3) / 0.7); w.position.y -= (1 - s) * 0.45; if (this.gewehrLos) this.gewehr.netz.position.y -= dt * 0.25; if (s <= 0) { w.visible = false; this.weg = true; if (this.gewehrLos) this.gewehr.netz.removeFromParent(); } }
+  }
+
+  // je Bild: Licht, Trefferglühen, Umriss
+  bild(dt) {
+    const T = this.k.mat.userData.treffer; if (this.welt.proben) this.welt.proben.setzen(this.k.mat.userData.probe, this.pos.x, this.pos.y + 1.1, this.pos.z, dt > 0 ? Math.min(1, dt * 7) : 1);
+    this.blitz = Math.max(0, this.blitz - dt * 9); T.uTreffer.value = this.blitz * this.blitz * 0.9;
+    T.uLeucht.value = this.tot ? Math.max(0, (this.todZeit < 0.5 && Math.sin(this.todZeit * 70) > 0 ? 0.8 : 0)) : 1;
+    const u = this.k.umriss; u.visible = this.xray > 0; if (u.visible) { u.material.uniforms.uA.value = Math.min(1, this.xray * 2.5) * Math.min(1, (3 - this.xray) * 5 + 0.2); u.material.uniforms.uZeit.value = this.spiel.zeit; }
+  }
+
+  entfernen() { this.wurzel.removeFromParent(); if (this.gewehr) { this.gewehr.netz.removeFromParent(); this.gewehr.weg(); } this.k.weg(); if (this.deckung) this.deckung.besetzt = null; }
 }
