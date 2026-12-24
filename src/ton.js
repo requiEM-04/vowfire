@@ -1,5 +1,5 @@
 // Töne: alles selbst per Code erzeugt (keine fremden Dateien). Schichten, Hall, Begrenzer.
-import { E } from './einstellungen.js?v=0.9.0';
+import { E } from './einstellungen.js?v=0.10.0';
 
 const SR = 44100;
 
@@ -327,6 +327,63 @@ const REZEPTE = {
     for (let i = 0; i < n; i++) { const t = i / SR, f = 300 + 1200 * t; const a = Math.exp(-2 * Math.PI * f / SR); y1 = (1 - a) * z[i] + a * y1; o[i] = y1 * Math.sin(Math.PI * Math.min(1, t / 1.05)); }
     return weichEnde(normal(o, 0.35));
   },
+  // ----- besondere Gegner -----
+  schussFlinte(v) { // zwei Läufe auf einmal: breit, tief, kurzer Nachdruck
+    const n = Math.floor(0.7 * SR), out = new Float32Array(n), s = 900 + v * 23, p = 1 + (v - 1) * 0.04;
+    dazu(out, mal(biquad('hp', 700)(rauschen(n, s)), huelle(n, 0, 0.0005, 0.018)), 1.0); dazu(out, mal(biquad('hp', 900)(rauschen(n, s + 1)), huelle(n, 0.011, 0.0005, 0.014)), 0.7);
+    dazu(out, mal(ton(n, 118 * p, 36 * p, 0.08), huelle(n, 0, 0.001, 0.09)), 1.5); dazu(out, mal(biquad('lp', 420)(rauschen(n, s + 2)), huelle(n, 0, 0.001, 0.06)), 1.9); saettigen(out, 2.4);
+    dazu(out, mal(biquad('bp', 560, 0.7)(rauschen(n, s + 5)), huelle(n, 0.016, 0.01, 0.13)), 0.55);
+    return weichEnde(normal(biquad('lp', 8500)(biquad('hp', 34)(out)), 0.97), 50);
+  },
+  flinteAn() { // Hähne spannen: zwei harte Klacks
+    const n = Math.floor(0.3 * SR), o = new Float32Array(n);
+    for (const [t, g] of [[0, 0.8], [0.075, 1]]) { dazu(o, mal(biquad('bp', 1500, 2)(rauschen(n, 910 + t * 100)), huelle(n, t, 0.0003, 0.009)), g); dazu(o, mal(ton(n, 260, 150, 0.02), huelle(n, t, 0.0005, 0.02)), 0.5 * g); dazu(o, teiltoene(n, t, [830, 1960, 3240], [0.06, 0.035, 0.02], [0.2 * g, 0.12 * g, 0.06 * g])); }
+    return weichEnde(normal(o, 0.75));
+  },
+  schildAuf() { // schwere Platte schleift zur Seite
+    const n = Math.floor(0.42 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('bp', 620, 1.2)(rauschen(n, 920)), huelle(n, 0, 0.08, 0.09)), 0.9); dazu(o, teiltoene(n, 0.02, [196, 433, 911], [0.16, 0.10, 0.05], [0.25, 0.18, 0.08])); dazu(o, mal(biquad('lp', 500)(rauschen(n, 921)), huelle(n, 0.24, 0.001, 0.03)), 1);
+    return weichEnde(normal(o, 0.6));
+  },
+  schildTreffer(v) { // Kugel auf dicker Stahlplatte: dumpfer Gong, kein Glöckchen
+    const n = Math.floor(0.45 * SR), o = new Float32Array(n), f = 1 + v * 0.07;
+    dazu(o, teiltoene(n, 0, [272 * f, 641 * f, 1105 * f, 1873 * f], [0.12, 0.08, 0.045, 0.02], [0.5, 0.38, 0.25, 0.14])); dazu(o, mal(biquad('bp', 2100, 1.2)(rauschen(n, 930 + v)), huelle(n, 0, 0.0002, 0.006)), 0.8); dazu(o, mal(ton(n, 150, 85, 0.03), huelle(n, 0, 0.0008, 0.035)), 0.5);
+    return weichEnde(normal(o, 0.6));
+  },
+  schildBruch() {
+    const n = Math.floor(1.1 * SR), o = new Float32Array(n);
+    for (const [t, g] of [[0, 1], [0.16, 0.5], [0.29, 0.35], [0.38, 0.22]]) { dazu(o, teiltoene(n, t, [163, 388, 702, 1291], [0.26, 0.17, 0.09, 0.04], [0.5 * g, 0.4 * g, 0.24 * g, 0.12 * g])); dazu(o, mal(biquad('bp', 1300, 1)(rauschen(n, 940 + t * 100)), huelle(n, t, 0.0004, 0.02)), 0.8 * g); }
+    dazu(o, REGEN(n, 950, 9, 0.6, 1400, 2800, 0.18)); return weichEnde(normal(o, 0.8), 80);
+  },
+  nadelZiel() { // Kondensator lädt, Ton steigt und reißt kurz vor dem Schuss ab
+    const n = Math.floor(1.35 * SR), o = new Float32Array(n); let ph = 0;
+    for (let i = 0; i < n; i++) { const t = i / SR, k = Math.min(1, t / 1.1), f = 210 + 560 * k * k; ph += 2 * Math.PI * f / SR; const a = t < 1.1 ? 0.12 + 0.55 * k * k : 0; o[i] = (Math.sin(ph) + 0.35 * Math.sin(2.01 * ph) + 0.18 * Math.sin(3 * ph)) * a * (0.8 + 0.2 * Math.sin(t * 2 * Math.PI * (9 + 22 * k))) * Math.min(1, t * 30) * Math.min(1, Math.max(0, (1.1 - t) * 60)); }
+    dazu(o, mal(biquad('bp', 1700, 3)(rauschen(n, 960)), huelle(n, 1.11, 0.0003, 0.006)), 0.7); return weichEnde(normal(biquad('lp', 3200)(o), 0.55));
+  },
+  mgAnlauf() { // Laufbündel dreht hoch
+    const n = Math.floor(1.0 * SR), o = new Float32Array(n), z = biquad('bp', 900, 0.8)(rauschen(n, 970)); let ph = 0;
+    for (let i = 0; i < n; i++) { const t = i / SR, k = Math.min(1, t / 0.9); ph += 2 * Math.PI * (28 + 132 * k * k) / SR; const q = Math.tanh(2.2 * Math.sin(ph)); o[i] = (q * 0.5 + 0.3 * Math.sin(ph * 2.5) + z[i] * (0.3 + 0.5 * k) * (0.6 + 0.4 * q)) * (0.25 + 0.75 * k); }
+    return weichEnde(normal(biquad('lp', 2600)(o), 0.7), 40);
+  },
+  mgAus() { // läuft aus, Dampf
+    const n = Math.floor(1.3 * SR), o = new Float32Array(n), z = biquad('hp', 2200)(rauschen(n, 980)); let ph = 0;
+    for (let i = 0; i < n; i++) { const t = i / SR, k = Math.max(0, 1 - t / 1.1); ph += 2 * Math.PI * (24 + 130 * k * k) / SR; o[i] = Math.tanh(2 * Math.sin(ph)) * 0.45 * k + z[i] * 0.5 * Math.min(1, t * 12) * Math.exp(-t / 0.35); }
+    return weichEnde(normal(biquad('lp', 5200)(o), 0.6), 80);
+  },
+  stampfen(v) {
+    const n = Math.floor(0.4 * SR), o = new Float32Array(n);
+    dazu(o, mal(ton(n, 82 + v * 5, 34, 0.05), huelle(n, 0, 0.002, 0.08)), 1.2); dazu(o, mal(biquad('lp', 420)(rauschen(n, 990 + v)), huelle(n, 0, 0.001, 0.04)), 1); dazu(o, teiltoene(n, 0.02, [290, 720], [0.07, 0.04], [0.14, 0.08]));
+    return weichEnde(normal(o, 0.8));
+  },
+  sturmHorn() { // Werkssirene in zwei Stößen: die nächste Welle rückt an
+    const n = Math.floor(1.9 * SR), o = new Float32Array(n); let ph = 0, p2 = 0;
+    for (let i = 0; i < n; i++) { const t = i / SR, a = t < 0.55 ? Math.min(1, t / 0.05) * Math.min(1, (0.55 - t) / 0.07) : t < 0.68 ? 0 : Math.min(1, (t - 0.68) / 0.06) * Math.min(1, Math.max(0, (1.75 - t) / 0.45)), f = 146 * (1 - 0.05 * Math.exp(-(t % 0.68) / 0.06)); ph += 2 * Math.PI * f / SR; p2 += 2 * Math.PI * f * 1.498 / SR; o[i] = a * (Math.tanh(1.8 * Math.sin(ph) + 0.7 * Math.sin(2 * ph)) + 0.55 * Math.tanh(1.6 * Math.sin(p2))); }
+    return weichEnde(normal(biquad('lp', 1900)(biquad('hp', 90)(o)), 0.6), 120);
+  },
+  verstaerkt() { // Teil rastet ein, warmer Nachklang
+    const n = Math.floor(0.9 * SR), o = new Float32Array(n);
+    for (const t of [0, 0.1]) dazu(o, mal(biquad('bp', 1700, 2)(rauschen(n, 1000 + t * 100)), huelle(n, t, 0.0003, 0.010)), 0.8); dazu(o, teiltoene(n, 0.1, [294, 440, 587, 1174], [0.34, 0.28, 0.2, 0.07], [0.4, 0.3, 0.2, 0.06])); return weichEnde(normal(o, 0.55), 60);
+  },
   bruch() {
     const n = Math.floor(0.5 * SR), o = new Float32Array(n), r = rng(170);
     for (let k = 0; k < 10; k++) { const t = Math.abs(r()) * 0.25; dazu(o, mal(biquad('bp', 500 + Math.abs(r()) * 900, 1.5)(rauschen(n, 171 + k)), huelle(n, t, 0.0005, 0.02)), 0.6); }
@@ -352,9 +409,9 @@ function hallPuffer(ctx, daten) {
   daten.forEach((q, ch) => { const d = b.getChannelData(ch); if (v === 1) { d.set(q.subarray(0, n)); return; } for (let i = 0; i < n; i++) { const x = i * v, k = Math.floor(x); d[i] = q[k] + ((q[k + 1] || 0) - q[k]) * (x - k); } });
   return b;
 }
-const VARIANTEN = { schuss: 4, schussDorn: 3, schussSenk: 2, schussStill: 3, schussBot: 3, huelse: 4, einschlagBeton: 4, einschlagMetall: 4, einschlagHolz: 3, schritt: 6 };
+const VARIANTEN = { schuss: 4, schussDorn: 3, schussSenk: 2, schussStill: 3, schussBot: 3, huelse: 4, einschlagBeton: 4, einschlagMetall: 4, einschlagHolz: 3, schritt: 6, schussFlinte: 3, schildTreffer: 3, stampfen: 2 };
 
-const VERDECKBAR = new Set(['schussBot', 'schuss', 'schritt', 'magRein', 'explosion', 'bruch', 'einrasten', 'kernPiep', 'leer']);
+const VERDECKBAR = new Set(['schussBot', 'schuss', 'schritt', 'magRein', 'explosion', 'bruch', 'einrasten', 'kernPiep', 'leer', 'schussFlinte', 'schussSenk', 'schussDorn', 'stampfen', 'mgAnlauf', 'mgAus', 'flinteAn', 'schildAuf', 'nadelZiel']);
 
 export class Ton {
   constructor() { this.ctx = null; this.puffer = {}; this.schussStimmen = []; this.bereit = false; this.verdeckt = null; }

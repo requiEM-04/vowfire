@@ -1,6 +1,6 @@
 // Spieler: Kapsel-Bewegung (eigene Kollision gegen Kartenblöcke), Augenhöhe, Schritte
 import * as THREE from 'three';
-import { ein, taste, tasteFrisch } from './eingabe.js?v=0.9.0';
+import { ein, taste, tasteFrisch } from './eingabe.js?v=0.10.0';
 
 export const SP = {
   radius: 0.35, hoehe: 1.8, hoeheGeduckt: 1.3,
@@ -18,7 +18,7 @@ export class Spieler {
     this.gier = 0; this.nick = 0;            // Blick (rad)
     this.amBoden = true; this.duck = 0;      // 0..1
     this.augeGlatt = SP.auge; this.stufenVersatz = 0;
-    this.leben = 100; this.tot = false;
+    this.leben = this.maxLeben = 100; this.tot = false;
     this.schrittWeg = 0; this.zielt = false;
     this.zugAktiv = null;                    // Ankerbolzen-Zug
     this.ausserBoden = 0;
@@ -27,7 +27,7 @@ export class Spieler {
   setzen(x, z, gier) {
     const y = this.welt.boden(x, z, SP.radius, this.welt.karte.decke - 1);
     this.pos.set(x, y, z); this.vorher.copy(this.pos); this.vel.set(0, 0, 0);
-    this.gier = gier; this.nick = 0; this.leben = 100; this.tot = false; this.duck = 0; this.zugAktiv = null; this.gesperrt = null;
+    this.gier = gier; this.nick = 0; this.leben = this.maxLeben; this.tot = false; this.duck = 0; this.zugAktiv = null; this.gesperrt = null;
   }
 
   get augeHoehe() { return SP.auge + (SP.augeGeduckt - SP.auge) * this.duck; }
@@ -57,7 +57,7 @@ export class Spieler {
     if (this.duck > 0.5) tempo = SP.geduckt; else if (leise) tempo = SP.leise;
     if (stick > 0 && stick < 0.72) tempo *= 0.45 + 0.55 * stick / 0.72;
     if (this.zielt) tempo *= SP.zielen;
-    tempo *= spiel.waffe.w.tempo;
+    tempo *= spiel.waffe.w.tempo * (spiel.boni.tempo || 1);
     this.tempoArt = this.duck > 0.5 ? 'geduckt' : leise ? 'leise' : 'laufen';
 
     // kurz zu früh gedrückt oder schon über die Kante: der Sprung zählt trotzdem
@@ -119,7 +119,7 @@ export class Spieler {
         this.schrittWeg = 0;
         const laut = this.tempoArt === 'laufen';
         spiel.ton.spielen('schritt', { laut: (laut ? 0.55 : 0.18) * (spiel.held.schluckt(this.pos) ? 0.3 : 1) });
-        if (laut) spiel.geraeusch(this.pos, 15, 'schritt');
+        if (laut) spiel.geraeusch(this.pos, 15 * (spiel.boni.schritt || 1), 'schritt');
       }
     }
     this.tempo = hv;
@@ -144,13 +144,13 @@ export class Spieler {
   }
 
   treffer(schaden, quelle, spiel) {
-    if (this.tot || spiel.test.unverwundbar) return;
+    if (this.tot || spiel.test.unverwundbar || spiel.ansturm.an && (spiel.ansturm.schutz > 0 || spiel.ansturm.phase !== 'lauf')) return;
     this.leben = Math.max(0, this.leben - schaden);
     spiel.statistik.erlitten += schaden;
     spiel.hud.richtungTreffer(quelle, this);
     spiel.kameraRuck(0.012 * Math.min(2, schaden / 30));
     spiel.ton.spielen('getroffen');
-    if (this.leben <= 0) { this.tot = true; spiel.spielerTot(); }
+    if (this.leben <= 0 && !spiel.ansturm.retten()) { this.tot = true; spiel.spielerTot(); }
   }
 }
 

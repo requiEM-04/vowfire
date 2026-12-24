@@ -1,6 +1,6 @@
 // Bots: Wache, Bemerken (Sicht/Gehör), Gefecht aus Deckung, Suchen. Kein Schummeln: nur Gesehenes/Gehörtes.
 import * as THREE from 'three';
-import { botBauen, gewehrBauen } from './modelle.js?v=0.9.0';
+import { botBauen, gewehrBauen, ruesten } from './modelle.js?v=0.10.0';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3();
@@ -11,7 +11,16 @@ export const SCHWIERIGKEIT = {
   schwer: { reak: [0.25, 0.32], streu: 2.2, schaden: 13, wechsel: 2, bewegtSchiessen: true, salve: [4, 7], pause: [0.7, 1.4], tempo: 4.6, kegel: 60 },
 };
 
-function zufall(a, b) { return a + Math.random() * (b - a); }
+// Gegnertypen. Verhalten der besonderen steht in gegner.js. teile / waffe = Modelle, gr = Größe, dreh = Drehtempo, punkte = Wert im Ansturm
+export const TYPEN = {
+  soldat: { name: 'Bot', leben: 100, gr: 1, dreh: 1, waffe: 'hauer', punkte: 100 },
+  ramme: { name: 'Ramme', leben: 85, gr: 0.97, dreh: 1.1, teile: 'ramme', waffe: 'ramme', punkte: 130, rat: 'Rennt dich um. Auf Abstand bleiben.' },
+  schott: { name: 'Schott', leben: 110, gr: 1.04, dreh: 0.27, teile: 'schott', waffe: 'dorn', punkte: 180, rat: 'Schild vorn. Auf die Beine, von der Seite, oder wenn er schießt.' },
+  nadel: { name: 'Nadel', leben: 75, gr: 1, dreh: 0.8, teile: 'nadel', waffe: 'senkblei', punkte: 160, rat: 'Roter Strahl heißt: gleich kommt der Schuss. Deckung!' },
+  koloss: { name: 'Koloss', leben: 620, gr: 1.24, dreh: 0.2, teile: 'koloss', waffe: 'koloss', punkte: 800, rat: 'Vorn gepanzert. Akku am Rücken und Kopf treffen.' },
+};
+
+export function zufall(a, b) { return a + Math.random() * (b - a); }
 
 // Strahl gegen Kugel / Kapsel
 export function strahlKugel(o, d, c, r) {
@@ -48,21 +57,21 @@ export class Bot {
     this.puppe = !!opt.puppe; this.bahn = opt.bahn; this.bahnTempo = opt.tempo || 0; this.bahnRi = 1;
     this.route = (opt.route || []).map(([x, z]) => this.welt.naechsterWegpunkt(x, this.welt.boden(x, z, 0.1, this.welt.karte.decke - 1), z)).filter(Boolean);
     this.routeI = 0;
-    this.start = opt.pos;
+    this.start = opt.pos; this.typ = opt.typ || 'soldat'; const T = this.T = TYPEN[this.typ]; this.gr = T.gr; this.lebenMax = T.leben * (opt.mehrLeben || 1); this.startHoehe = opt.y;
     this.wurzel = new THREE.Group(); spiel.szene.add(this.wurzel);
-    this.k = botBauen(); this.modell = this.k.wurzel; this.p = this.k.p; this.wurzel.add(this.modell);
+    this.k = botBauen(); this.modell = this.k.wurzel; this.p = this.k.p; this.modell.scale.setScalar(T.gr); this.teile = T.teile ? ruesten(this.k, T.teile) : null; this.wurzel.add(this.modell);
     this.schatten = new THREE.Mesh(BODEN_GEO, BODEN_MAT); this.schatten.rotation.x = -Math.PI / 2; this.schatten.position.y = 0.02; this.schatten.renderOrder = 1; this.wurzel.add(this.schatten);
     this.ruheRumpf = this.p.rumpf.position.clone(); this.ruheBecken = this.p.becken.position.clone(); this.ruheBein = this.p.bein_L.position.y;
     // Waffe in der Hand
-    if (!this.puppe) { this.gewehr = gewehrBauen(this.k.mat.userData.probe); this.muendung = this.gewehr.muendung; this.gewehrV = new THREE.Vector3(); }
+    if (!this.puppe) { this.gewehr = gewehrBauen(this.k.mat.userData.probe, T.waffe); this.muendung = this.gewehr.muendung; this.gewehrV = new THREE.Vector3(); }
     this.zuruecksetzen();
   }
 
   zuruecksetzen() {
     const [x, z] = this.start;
-    this.pos = new THREE.Vector3(x, this.welt.boden(x, z, 0.2, this.welt.karte.decke - 1), z);
+    this.pos = new THREE.Vector3(x, this.welt.boden(x, z, 0.2, this.startHoehe !== undefined ? this.startHoehe + 0.5 : this.welt.karte.decke - 1), z);
     this.gier = Math.random() * Math.PI * 2; this.zielGier = this.gier; this.nick = 0;
-    this.leben = 100; this.tot = false; this.todZeit = 0; this.weg = false;
+    this.leben = this.lebenMax; this.tot = false; this.todZeit = 0; this.weg = false;
     this.zustand = this.puppe ? 'puppe' : 'wache';
     this.wissen = { letzte: null, zeit: -99, gesehen: -99 };
     this.sichtZeit = 0; this.erkannt = false; this.sieht = false;
@@ -82,7 +91,9 @@ export class Bot {
   }
 
   get d() { return SCHWIERIGKEIT[this.spiel.einst.schwierigkeit] || SCHWIERIGKEIT.mittel; }
-  get auge() { return V3.set(this.pos.x, this.pos.y + 1.68 - this.duck * 0.5, this.pos.z); }
+  get auge() { return V3.set(this.pos.x, this.pos.y + (1.68 - this.duck * 0.5) * this.gr, this.pos.z); }
+  // Wie stark ein Treffer in dieser Zone zählt (gepanzerte Gegner überschreiben das)
+  faktor() { return 1; }
   vorne() { return new THREE.Vector3(-Math.sin(this.gier), 0, -Math.cos(this.gier)); }
 
   // ---------- Treffer-Geometrie ----------
@@ -100,12 +111,12 @@ export class Bot {
   strahl(o, d, maxT) {
     if (this.tot) return null;
     // grober Vortest
-    const c = V3.set(this.pos.x, this.pos.y + 0.9, this.pos.z);
-    if (strahlKugel(o, d, c, 1.3) < 0 && o.distanceTo(c) > 1.3) return null;
+    const G = this.gr, c = V3.set(this.pos.x, this.pos.y + 0.9 * G, this.pos.z);
+    if (strahlKugel(o, d, c, 1.3 * G) < 0 && o.distanceTo(c) > 1.3 * G) return null;
     const z = this.zonen(); let best = maxT, zone = null;
-    const tk = strahlKugel(o, d, z.kopf, 0.17); if (tk >= 0 && tk < best) { best = tk; zone = 'kopf'; }
-    const tr = strahlKapsel(o, d, z.r0, z.r1, 0.27); if (tr >= 0 && tr < best) { best = tr; zone = 'rumpf'; }
-    for (const [a, b, r] of [[z.bl0, z.bl1, 0.12], [z.br0, z.br1, 0.12], [z.kl0, z.kl1, 0.1], [z.kr0, z.kr1, 0.1]]) { const t = strahlKapsel(o, d, a, b, r); if (t >= 0 && t < best) { best = t; zone = 'beine'; } }
+    const tk = strahlKugel(o, d, z.kopf, 0.17 * G); if (tk >= 0 && tk < best) { best = tk; zone = 'kopf'; }
+    const tr = strahlKapsel(o, d, z.r0, z.r1, 0.27 * G); if (tr >= 0 && tr < best) { best = tr; zone = 'rumpf'; }
+    for (const [a, b, r] of [[z.bl0, z.bl1, 0.12], [z.br0, z.br1, 0.12], [z.kl0, z.kl1, 0.1], [z.kr0, z.kr1, 0.1]]) { const t = strahlKapsel(o, d, a, b, r * G); if (t >= 0 && t < best) { best = t; zone = 'beine'; } }
     return zone ? { t: best, zone, ziel: this } : null;
   }
 
@@ -320,7 +331,7 @@ export class Bot {
     if ((this.zustand === 'gefecht' || this.stur && !this.arbeitet) && this.sieht && this.erkannt) this.blickAuf(sp.pos);
     else if (this.blickGier != null) this.zielGier = this.blickGier;
     let dg = ((this.zielGier - this.gier + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-    const dreh = (this.zustand === 'gefecht' ? 7 : 3.5) * dt;
+    const dreh = (this.zustand === 'gefecht' ? 7 : 3.5) * this.T.dreh * dt;
     this.gier += Math.max(-dreh, Math.min(dreh, dg));
     this.duck += (this.duckZiel - this.duck) * Math.min(1, dt * 7);
 
@@ -403,16 +414,20 @@ export class Bot {
     // Ziel: Brust, manchmal Kopf
     const sp = spiel.spieler;
     const ziel = koeder ? koeder.kopf.clone() : Math.random() < 0.18 ? spiel.augePos().clone() : new THREE.Vector3(sp.pos.x, sp.pos.y + 1.15 - sp.duck * 0.35, sp.pos.z);
-    const mund = this.muendungWelt();
-    const dir = new THREE.Vector3().subVectors(ziel, mund).normalize();
     // erste Schüsse nach dem Entdecken sind ungenau, danach schießt der Bot sich ein
-    let s = d.streu * (1 + 1.5 * Math.max(0, 1 - this.zielZeit / 0.9)) + (bewegt ? 2.5 : 0) + (sp.tempo > 3 ? 0.8 : 0); s *= DEG;
+    let s = d.streu * (1 + 1.5 * Math.max(0, 1 - this.zielZeit / 0.9)) + (bewegt ? 2.5 : 0) + (sp.tempo > 3 ? 0.8 : 0);
+    const { dir, mund } = this.abfeuern(ziel, s * (this.fehl || 1), d.schaden); if (koeder) koeder.getroffen(dir, mund);
+  }
+
+  // Ein Schuss auf einen Punkt mit Streuung in Grad. o geht an main.botSchuss (Ton, Schadensabfall, weitere Kugeln desselben Schusses)
+  abfeuern(ziel, streu, schaden, o) {
+    const mund = this.muendungWelt(), dir = new THREE.Vector3().subVectors(ziel, mund).normalize(), s = streu * DEG;
     const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * s;
     const rechts = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
     const hoch = new THREE.Vector3().crossVectors(rechts, dir);
     dir.addScaledVector(rechts, Math.cos(a) * r).addScaledVector(hoch, Math.sin(a) * r).normalize();
-    spiel.botSchuss(this, mund, dir, d.schaden);
-    this.rueckstoss = 1; this.laerm = 0.6; if (koeder) koeder.getroffen(dir, mund);
+    this.spiel.botSchuss(this, mund, dir, schaden, o);
+    this.rueckstoss = 1; this.laerm = 0.6; return { dir, mund };
   }
 
   muendungWelt() {
@@ -494,5 +509,5 @@ export class Bot {
     const u = this.k.umriss; u.visible = this.xray > 0; if (u.visible) { u.material.uniforms.uA.value = Math.min(1, this.xray * 2.5) * Math.min(1, (this.xrayMax - this.xray) * 5 + 0.2); u.material.uniforms.uZeit.value = this.spiel.zeit; }
   }
 
-  entfernen() { this.wurzel.removeFromParent(); if (this.gewehr) { this.gewehr.netz.removeFromParent(); this.gewehr.weg(); } this.k.weg(); if (this.deckung) this.deckung.besetzt = null; }
+  entfernen() { this.wurzel.removeFromParent(); if (this.gewehr) { this.gewehr.netz.removeFromParent(); this.gewehr.weg(); } if (this.teile) this.teile.weg(); this.k.weg(); if (this.deckung) this.deckung.besetzt = null; }
 }

@@ -1,8 +1,8 @@
 // Rebar, Kampfingenieurin: C Schnellbeton, Q Ankerbolzen, E Klopfprobe, X Abriss (Ulti)
 import * as THREE from 'three';
-import { Held } from './held.js?v=0.9.0';
-import { klonen } from './modelle.js?v=0.9.0';
-import { lichtMaterial } from './material.js?v=0.9.0';
+import { Held } from './held.js?v=0.10.0';
+import { klonen } from './modelle.js?v=0.10.0';
+import { lichtMaterial } from './material.js?v=0.10.0';
 
 export const REBAR = {
   beton: { breite: 2.4, hoehe: 1.1, tiefe: 0.5, hp: 600, dauer: 25, wurf: 13 },

@@ -1,11 +1,11 @@
 // Waffe des Spielers: Schießen (Muster, Streuung), Nachladen, Ziehen, Waffe als eigene Bildebene
 import * as THREE from 'three';
-import { ein, tasteFrisch } from './eingabe.js?v=0.9.0';
-import { WAFFEN } from './waffen_daten.js?v=0.9.0';
-import { klonen, teil } from './modelle.js?v=0.9.0';
-import { E, wackelFaktor, blitzFaktor } from './einstellungen.js?v=0.9.0';
-import { Schwarm, BILD } from './schwarm.js?v=0.9.0';
-import { neueProbe } from './material.js?v=0.9.0';
+import { ein, tasteFrisch } from './eingabe.js?v=0.10.0';
+import { WAFFEN } from './waffen_daten.js?v=0.10.0';
+import { klonen, teil } from './modelle.js?v=0.10.0';
+import { E, wackelFaktor, blitzFaktor } from './einstellungen.js?v=0.10.0';
+import { Schwarm, BILD } from './schwarm.js?v=0.10.0';
+import { neueProbe } from './material.js?v=0.10.0';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion();
@@ -73,8 +73,18 @@ export class Waffe {
   }
 
   neu() {
+    for (const [id, s] of Object.entries(this.satz)) s.w = WAFFEN[id];
     this.plaetze[0] = this.spiel.modus === 'leistung' || !WAFFEN[E.waffe] || E.waffe === 'dorn' ? 'hauer' : E.waffe; for (const s of Object.values(this.satz)) { s.mag = s.w.magazin; s.reserve = s.w.reserve; }
     this.nehmen(0); this.ziehenStart(); this.schussIndex = 0; this.salve = 0; this.zielen = 0; this.cooldown = 0; this.autoNachladen = 0; this.hitze = 0; this.schwarm.leeren(); this.kick.nick = this.kick.gier = 0; }
+  // Verstärkungen aus dem Ansturm: eigene Kopie der Werte, die Grunddaten bleiben
+  anpassen(b) {
+    const r = b.ruhe || 1, sch = b.schaden || 1;
+    for (const [id, s] of Object.entries(this.satz)) {
+      const w = WAFFEN[id], magazin = Math.round(w.magazin * (b.magazin || 1)); s.w = { ...w, magazin, reserve: Math.round(w.reserve * (b.magazin || 1)), nachladen: w.nachladen * (b.nachladen || 1), nachladenLeer: w.nachladenLeer * (b.nachladen || 1), schaden: { kopf: w.schaden.kopf * sch, rumpf: w.schaden.rumpf * sch, beine: w.schaden.beine * sch }, muster: w.muster.map(([n, g]) => [n * r, g * r]) };
+      for (const k of ['streuStehen', 'streuLaufen', 'streuLeise', 'streuSprung', 'streuJeSchuss', 'streuMax', 'streuHuefte']) if (w[k]) s.w[k] = w[k] * r;
+    }
+    this.w = this.s.w;
+  }
   ziehenStart() { this.zustand = 'ziehen'; this.zeit = 0; }
 
   get muster() { return this.w.muster; }

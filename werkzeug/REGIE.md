@@ -49,3 +49,11 @@
 - **Dorn:** trocken und hell, kurzer Schlag, sofort zur Hand. Sieht hinten aus wie der kleine Bruder vom Hauer.
 - **Senkblei:** ein Schuss, ein Ereignis. Harter Schlag, langer Nachhall, dann die Kammer von Hand. Der Griffknauf ist ein Lot aus Messing.
 - **Fernrohr:** runder Durchblick, außen schwarz, feiner Punkt. Kein Verwackeln, das man nicht selbst macht.
+
+# Regie-Blatt: Gegnertypen und Ansturm (v0.10)
+- **Der eine Moment:** Der Boden bebt, bevor man ihn sieht. Dann kommt der Koloss um die Ecke und das MG läuft an.
+- **Umriss zuerst:** Jeder Typ ist auf 25 m am Umriss zu erkennen. Ramme breit und geduckt, Schott hinter der Platte, Nadel schmal mit Umhang, Koloss einen Kopf größer.
+- **Ansage vor Schaden:** Ramme legt hörbar an, Schott klappt den Schild weg, Nadel zieht einen roten Strahl, Koloss läuft an. Danach kommt immer ein Fenster für den Spieler.
+- **Farbe:** alle rot. Schwarz und Weiß nur als Kennung, kein Gelb, keine Heldenfarbe.
+- **Schildtreffer:** Funken und dumpfer Schlag statt Trefferton, damit man sofort umdenkt. Beim Bruch fällt die Platte wirklich zu Boden.
+- **Wellen:** kurz ansagen, dann freie Sicht. Zwischen den Wellen Ruhe, die Welt steht, drei Karten in Heldenfarbe.

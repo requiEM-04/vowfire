@@ -5,7 +5,10 @@ Taktischer Helden-Shooter in Ego-Sicht im Browser. Vorerst Solo gegen Bots, die 
 **Live:** https://requiem-04.github.io/vowfire/
 
 ## Spielen
-- **Räumen:** 5 Bots ausschalten.
+- **Räumen:** 5 Bots ausschalten, auf Zeit.
+- **Ansturm:** Wellen ohne Ende. Nach jeder Welle eine von drei Verstärkungen wählen, jede fünfte Welle bringt einen Koloss. Medaillen bei Welle 5, 10 und 15.
+- **Gegner:** Bot, Ramme (stürmt mit Schrotflinte), Schott (Schild, Beine frei), Nadel (roter Strahl vor jedem Schuss), Koloss (Akku am Rücken).
+- **Rekorde:** je Modus, Karte und Schwierigkeit, nur auf diesem Gerät.
 - **Karten:** Rohbau (Baustelle am Abend) und Kesselhaus (altes Klinker-Kraftwerk am Morgen).
 - **Waffen:** Hauer (Sturmgewehr) oder Senkblei (Scharfschützengewehr), dazu immer die Pistole Dorn. Wechsel mit 1, 2 oder Mausrad.
 - **Kern:** Runden mit Ziel, zuerst 4 gewonnene. Im Angriff den Zündkern an Platz A oder B legen, in der Abwehr das verhindern oder entschärfen (F halten). Seitenwechsel nach jeder Runde.
@@ -22,6 +25,7 @@ Taktischer Helden-Shooter in Ego-Sicht im Browser. Vorerst Solo gegen Bots, die 
 - **Töne:** alle per Code erzeugt (`src/ton.js`).
 - **Eingabe:** Das Spiel fragt Aktionen ab (`taste('ducken')`), Tastatur/Maus (`src/eingabe.js`) und Handy (`src/touch.js`) füllen sie. Neue Fähigkeiten brauchen am Handy keinen eigenen Knopf, ihre HUD-Kachel ist der Knopf.
 - **Helden:** gemeinsame Grundlage `src/held.js`, je Held eine Datei. **Kern-Modus:** `src/auftrag.js` (Regeln, Bot-Aufträge, Anzeige), Plätze und Startpunkte stehen in `src/karte.js`.
+- **Gegner:** Grundlage und Werte (`TYPEN`) in `src/bots.js`, Verhalten der besonderen in `src/gegner.js`. **Ansturm:** `src/ansturm.js` (Wellen, `STAERKEN`, Punkte). **Rekorde:** `src/rekorde.js`.
 - **Waffen:** Werte in `src/waffen_daten.js`, Verhalten in `src/waffe.js`.
 - **Neue Karte:** Daten in `src/karte.js` (Liste `KARTEN`), Licht-Werte in `src/licht_werte.js`, Aussehen in `src/requisiten.js`, Name in `werkzeug/licht/szene.mjs`, `packen.py`, `spiegel.mjs` und `spiegel.py`, Auswahl in `index.html`.
 - Look und Effekte: `werkzeug/REGIE.md`.

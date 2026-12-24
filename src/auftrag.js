@@ -1,11 +1,12 @@
 // Modus "Kern": Runden mit Ziel. Angriff legt den Zündkern an Platz A oder B, Abwehr verhindert das oder entschärft.
 // Seitenwechsel nach jeder Runde, wer zuerst vier Runden hat, gewinnt.
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.9.0';
-import { taste } from './eingabe.js?v=0.9.0';
-import { klonen, freigeben } from './modelle.js?v=0.9.0';
-import { lichtMaterial } from './material.js?v=0.9.0';
-import { Bot } from './bots.js?v=0.9.0';
+import { E } from './einstellungen.js?v=0.10.0';
+import { kernErgebnis } from './rekorde.js?v=0.10.0';
+import { taste } from './eingabe.js?v=0.10.0';
+import { klonen, freigeben } from './modelle.js?v=0.10.0';
+import { lichtMaterial } from './material.js?v=0.10.0';
+import { gegnerBauen } from './gegner.js?v=0.10.0';
 
 export const KERN = { siege: 4, vor: 4, runde: 100, zuender: 40, legen: 3.2, entschaerfen: 6, platz: 2.6, griff: 1.7, danach: 4.5, gegner: { leicht: 3, mittel: 4, schwer: 5 } };
 const $ = (id) => document.getElementById(id), V = new THREE.Vector3(), zf = (a, b) => a + Math.random() * (b - a);
@@ -46,7 +47,8 @@ export class Auftrag {
     const los = seite.start[Math.floor(Math.random() * seite.start.length)];
     sp.feldNeu(this.karte, [], los[0], los[1], los[2]);
     const W = sp.welt; this.plaetze = {}; ['A', 'B'].forEach((b, i) => { const [x, z] = K[b], y = W.boden(x, z, 0.1, (K[b][2] ?? 0) + 1); const p = this.plaetze[b] = new THREE.Vector3(x, y, z), f = this.felder[i]; f.position.copy(p).y += 0.012; f.visible = true; W.proben.setzen(f.material.userData.probe, x, y + 0.4, z); });
-    const orte = [...gegen.bots].sort(() => Math.random() - 0.5).slice(0, n); for (const pos of orte) sp.bots.push(new Bot(sp, { pos, route: [] }));
+    const sonder = ['ramme', 'schott', 'nadel'].sort(() => Math.random() - 0.5).slice(0, { leicht: 0, mittel: 1, schwer: 2 }[E.schwierigkeit] ?? 1);
+    const orte = [...gegen.bots].sort(() => Math.random() - 0.5).slice(0, n); for (const pos of orte) sp.bots.push(gegnerBauen(sp, { pos, route: [], typ: sp.bots.length < 2 ? 'soldat' : sonder.pop() || 'soldat' }));
     sp.zonenAufbauen(); for (const b of sp.bots) { b.zielGier = b.gier = Math.atan2(-(this.plaetze.A.x - b.pos.x), -(this.plaetze.A.z - b.pos.z)); }
     this.phase = 'vor'; this.t = KERN.vor; this.fortschritt = 0; this.halb = false; this.legtGerade = null; this.traeger = null; this.liegt = null; this.gelegt = null; this.entschaerfer = null; this.planUhr = 0; this.piepUhr = 0; this.letzteSek = 0;
     this.kern.visible = this.hand.visible = false; sp.held.punkt(); $('tod').classList.add('aus');
@@ -179,7 +181,7 @@ export class Auftrag {
     const sp = this.spiel, sieg = this.stand[0] > this.stand[1], s = sp.statistik; sp.ende = true; sp.ein.aktiv = false; $('ansage').classList.add('aus'); $('tod').classList.add('aus');
     $('ende-titel').textContent = sieg ? 'SIEG' : 'NIEDERLAGE'; $('ende-neu').textContent = 'Nochmal'; const q = s.schuesse ? Math.round(s.treffer / s.schuesse * 100) : 0;
     $('ende-werte').innerHTML = `<span>Runden</span><span>${this.stand[0]} : ${this.stand[1]}</span><span>Gegner ausgeschaltet</span><span>${s.kills}</span><span>Trefferquote</span><span>${q} %</span><span>Erlittener Schaden</span><span>${Math.round(s.erlitten)}</span><span>Schwierigkeit</span><span>${{ leicht: 'Leicht', mittel: 'Mittel', schwer: 'Schwer' }[E.schwierigkeit]}</span>`;
-    $('ende-konto').textContent = ''; sp.endeZeigen();
+    $('ende-konto').textContent = ''; if (!Object.values(sp.test).some(Boolean)) kernErgebnis(E, sieg); sp.endeZeigen();
   }
 
   // ---------- je Bild ----------

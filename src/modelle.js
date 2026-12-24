@@ -2,13 +2,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rohdaten } from './laden.js?v=0.9.0';
-import { probenMaterial, neueProbe } from './material.js?v=0.9.0';
+import { rohdaten } from './laden.js?v=0.10.0';
+import { probenMaterial, neueProbe } from './material.js?v=0.10.0';
 
-const NAMEN = ['hauer', 'dorn', 'senkblei', 'bot', 'kartusche', 'bolzengeraet', 'hammer', 'sprengladung', 'daempfer', 'koeder', 'echolot', 'stimmgabel', 'kern'];
+const NAMEN = ['hauer', 'dorn', 'senkblei', 'bot', 'kartusche', 'bolzengeraet', 'hammer', 'sprengladung', 'daempfer', 'koeder', 'echolot', 'stimmgabel', 'kern', 'ramme', 'schott', 'nadel', 'koloss'];
 const LEUCHTEN = 7; // Stärke der leuchtenden Stellen (Visier, Anzeigen)
 export const M = {};
-let BOT = null, GEWEHR = null;
+let BOT = null; const GEWEHR = {}, RUEST = {};
 
 export async function modelleLaden() {
   const lader = new GLTFLoader();
@@ -18,7 +18,8 @@ export async function modelleLaden() {
     gltf.scene.updateMatrixWorld(true); gltf.scene.traverse((o) => { if (o.isMesh && o.material.map) o.material.map.anisotropy = 4; });
     M[n] = gltf.scene;
   }));
-  BOT = botVorlage(); GEWEHR = gewehrVorlage();
+  BOT = botVorlage(); for (const n of ['hauer', 'dorn', 'senkblei']) GEWEHR[n] = gewehrVorlage(M[n]);
+  for (const n of ['ramme', 'schott', 'nadel', 'koloss']) ruestVorlage(n);
 }
 
 export function teil(wurzel, name) {
@@ -68,14 +69,33 @@ export function botBauen(farbe = null) {
   const mat = probenMaterial(V.mat, { leuchten: LEUCHTEN, treffer: true }); if (farbe) mat.color.setHex(farbe);
   const skelett = new THREE.Skeleton(knochen, V.invers), netz = (m) => { const n = new THREE.SkinnedMesh(V.geo, m); n.bind(skelett, new THREE.Matrix4()); n.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.5); wurzel.add(n); return n; };
   const n = netz(mat); n.receiveShadow = true; const umriss = netz(umrissMaterial()); umriss.renderOrder = 20; umriss.visible = false;
-  return { wurzel, p, netz: n, mat, umriss, skelett, weg() { mat.dispose(); umriss.material.dispose(); skelett.dispose(); } };
+  return { wurzel, p, netz: n, mat, umriss, skelett, bindeAn: netz, weg() { mat.dispose(); umriss.material.dispose(); skelett.dispose(); } };
 }
 
 // ---------- Gewehr in der Hand der Gegner: alles in einem Netz ----------
-function gewehrVorlage() {
-  const geos = []; let mat = null, muendung = new THREE.Vector3(); M.hauer.traverse((o) => { if (o.name === 'muendung') o.getWorldPosition(muendung); if (!o.isMesh || o.name === 'visier_glas') return; mat = o.material; const g = o.geometry.clone(); for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n); geos.push(g.applyMatrix4(o.matrixWorld)); });
+const schlank = (g) => { for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n); return g; };
+function gewehrVorlage(quelle) {
+  const geos = []; let mat = null, muendung = new THREE.Vector3(); quelle.traverse((o) => { if (o.name === 'muendung') o.getWorldPosition(muendung); if (!o.isMesh || o.name === 'visier_glas') return; mat = o.material; geos.push(schlank(o.geometry.clone()).applyMatrix4(o.matrixWorld)); });
   return { geo: mergeGeometries(geos), mat, muendung };
 }
-export function gewehrBauen(probe) {
-  const m = new THREE.Mesh(GEWEHR.geo, probenMaterial(GEWEHR.mat, { probe })); m.receiveShadow = true; const e = new THREE.Object3D(); e.name = 'muendung'; e.position.copy(GEWEHR.muendung); m.add(e); return { netz: m, muendung: e, weg() { m.material.dispose(); } };
+export function gewehrBauen(probe, name = 'hauer') {
+  const G = GEWEHR[name], m = new THREE.Mesh(G.geo, probenMaterial(G.mat, { probe })); m.receiveShadow = true; const e = new THREE.Object3D(); e.name = 'muendung'; e.position.copy(G.muendung); m.add(e); return { netz: m, muendung: e, weg() { m.material.dispose(); } };
+}
+
+// ---------- Ausrüstung der besonderen Gegner: ein Netz am selben Skelett, dazu Waffe und Schild einzeln ----------
+function ruestVorlage(name) {
+  const geos = [], R = RUEST[name] = { schild: null, mat: null };
+  M[name].traverse((o) => {
+    if (o.name === 'waffe') GEWEHR[name] = gewehrVorlage(o);
+    if (!o.isMesh || o.name === 'waffe') return; R.mat = o.material; const g = schlank(o.geometry.clone()).applyMatrix4(o.matrixWorld); if (o.name === 'schild') { R.schild = g; return; }
+    const i = BOT.teile.findIndex((t) => t.name === o.name), n = g.attributes.position.count, idx = new Uint8Array(n * 4), gew = new Uint8Array(n * 4); for (let k = 0; k < n; k++) { idx[k * 4] = i; gew[k * 4] = 255; }
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(gew, 4, true)); geos.push(g);
+  });
+  R.geo = mergeGeometries(geos); geos.forEach((g) => g.dispose());
+}
+// k = Ergebnis von botBauen. Licht und Trefferglühen kommen vom Grundkörper
+export function ruesten(k, name) {
+  const R = RUEST[name], mat = probenMaterial(R.mat, { probe: k.mat.userData.probe, leuchten: LEUCHTEN, treffer: k.mat.userData.treffer }), n = k.bindeAn(mat); n.geometry = R.geo; n.receiveShadow = true;
+  let schild = null; if (R.schild) { schild = new THREE.Mesh(R.schild, mat); schild.receiveShadow = true; }
+  return { netz: n, schild, weg() { mat.dispose(); } };
 }
