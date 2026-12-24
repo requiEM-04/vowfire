@@ -1,12 +1,12 @@
 // Welt: Bild aus Kartendaten (mit vorberechnetem Licht), Collider, Raycasts, Bodenhöhe, Wegnetz
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bauen, colliderAus } from './bau.js?v=0.5.0';
-import { requisiten } from './requisiten.js?v=0.5.0';
-import { textur, rohdaten } from './laden.js?v=0.5.0';
-import { lichtMaterial, Proben, halb } from './material.js?v=0.5.0';
-import { strahlenBauen, staubBauen } from './himmel.js?v=0.5.0';
-import { SONNE, PROBEN } from './licht_werte.js?v=0.5.0';
+import { bauen, colliderAus } from './bau.js?v=0.6.0';
+import { requisiten } from './requisiten.js?v=0.6.0';
+import { textur, rohdaten } from './laden.js?v=0.6.0';
+import { lichtMaterial, Proben, halb } from './material.js?v=0.6.0';
+import { strahlenBauen, staubBauen } from './himmel.js?v=0.6.0';
+import { SONNE, PROBEN } from './licht_werte.js?v=0.6.0';
 
 const OBERFLAECHEN = { beton: {}, estrich: { normal: 1.0 }, blech: { metall: 0.35 }, holz: {}, ziegel: { einmal: true } };
 

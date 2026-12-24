@@ -1,26 +1,27 @@
 // Vowfire – Hauptprogramm: Renderer, Schleife (fester Takt 1/120 s), Spielablauf
 import * as THREE from 'three';
-import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.5.0';
-import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.5.0';
-import { Welt } from './welt.js?v=0.5.0';
-import { ROHBAU, STAND } from './karte.js?v=0.5.0';
-import { Spieler, SP } from './spieler.js?v=0.5.0';
-import { Waffe } from './waffe.js?v=0.5.0';
-import { Effekte } from './effekte.js?v=0.5.0';
-import { Ton } from './ton.js?v=0.5.0';
-import { Bot } from './bots.js?v=0.5.0';
-import { Rebar } from './rebar.js?v=0.5.0';
-import { Hud } from './hud.js?v=0.5.0';
-import { modelleLaden, klonen, botBauen, gewehrBauen } from './modelle.js?v=0.5.0';
-import { Menue } from './menue.js?v=0.5.0';
-import * as konto from './konto.js?v=0.5.0';
-import { Leistung } from './leistung.js?v=0.5.0';
-import { LOOK } from './material.js?v=0.5.0';
-import { himmelBauen } from './himmel.js?v=0.5.0';
-import { SONNE } from './licht_werte.js?v=0.5.0';
-import { textur } from './laden.js?v=0.5.0';
+import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.6.0';
+import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.6.0';
+import { Welt } from './welt.js?v=0.6.0';
+import { ROHBAU, STAND } from './karte.js?v=0.6.0';
+import { Spieler, SP } from './spieler.js?v=0.6.0';
+import { Waffe } from './waffe.js?v=0.6.0';
+import { Effekte } from './effekte.js?v=0.6.0';
+import { Ton } from './ton.js?v=0.6.0';
+import { Bot } from './bots.js?v=0.6.0';
+import { Rebar } from './rebar.js?v=0.6.0';
+import { Hud } from './hud.js?v=0.6.0';
+import { modelleLaden, klonen, botBauen, gewehrBauen } from './modelle.js?v=0.6.0';
+import { Menue } from './menue.js?v=0.6.0';
+import * as konto from './konto.js?v=0.6.0';
+import { Leistung } from './leistung.js?v=0.6.0';
+import { LOOK } from './material.js?v=0.6.0';
+import { himmelBauen } from './himmel.js?v=0.6.0';
+import { SONNE } from './licht_werte.js?v=0.6.0';
+import { textur } from './laden.js?v=0.6.0';
+import { Touch } from './touch.js?v=0.6.0';
 
-export const VERSION = 'v0.5.0';
+export const VERSION = 'v0.6.0';
 const TAKT = 1 / 120;
 const DEG = Math.PI / 180;
 const $ = (id) => document.getElementById(id);
@@ -71,7 +72,12 @@ class Spiel {
     addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.leistung.aktiv) this.leistung.abbrechen(); });
     eingabeStarten(canvas);
     ein.aufFang = (an) => this.fangGeaendert(an);
-    addEventListener('resize', () => this.groesse()); this.groesse();
+    this.touch = new Touch(this);
+    // iOS meldet nach dem Drehen erst alte Maße: kurz danach noch einmal messen
+    const neu = () => { this.groesse(); clearTimeout(this.messUhr); this.messUhr = setTimeout(() => this.groesse(), 350); };
+    addEventListener('resize', neu); if (window.visualViewport) visualViewport.addEventListener('resize', neu); this.groesse();
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.pausiert = true; $('grafik-weg').classList.remove('aus'); });
+    $('grafik-weg').addEventListener('click', () => location.reload());
     this.grafikAnwenden();
     this.zonenHelfer = [];
     // Shader vorwärmen (einmal alles zeichnen)
@@ -124,14 +130,19 @@ class Spiel {
   }
 
   groesse() {
-    const w = innerWidth, h = innerHeight;
-    this.renderer.setSize(w, h, false); for (const F of Object.values(this.welt.fertig)) for (const o of F.schoen || []) if (o.material.uniforms.uH) o.material.uniforms.uH.value = this.renderer.domElement.height;
+    const c = this.renderer.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight; if (w === this.breite && h === this.hoehe && this.dichte === this.renderer.getPixelRatio()) return;
+    this.breite = w; this.hoehe = h; this.dichte = this.renderer.getPixelRatio();
+    this.renderer.setSize(w, h, false); this.staubMass();
     this.kamera.aspect = w / h; this.waffe.kamera.aspect = w / h; this.waffe.kamera.updateProjectionMatrix();
   }
 
+  staubMass() { for (const F of Object.values(this.welt.fertig)) for (const o of F.schoen || []) if (o.material.uniforms.uH) o.material.uniforms.uH.value = this.renderer.domElement.height; }
+
   grafikAnwenden() {
     const g = E.grafik, dpr = devicePixelRatio || 1;
-    this.renderer.setPixelRatio(g === 'leicht' ? Math.min(dpr, 0.75) : g === 'mittel' ? Math.min(dpr, 1) : Math.min(dpr, 2));
+    // Handys haben kleine, sehr dichte Bildschirme: dort zählt Schärfe mehr. this.sparen: 1, bei Rucklern weniger (nicht gespeichert)
+    const stufen = ein.touch ? { leicht: 1.15, mittel: 1.6, hoch: 2.2 } : { leicht: 0.75, mittel: 1, hoch: 2 };
+    this.renderer.setPixelRatio(Math.min(dpr, stufen[g] || 1) * (this.sparen || 1));
     this.sonne.shadow.radius = g === 'hoch' ? 3 : 2;
     const groesse = g === 'hoch' ? 4096 : 2048;
     this.welt.aniso(this.anisoStufe()); this.welt.schoenStufe(g);
@@ -150,7 +161,7 @@ class Spiel {
     for (let i = 0; i < 8; i++) kasten.expandByPoint(p.set((i & 1 ? 1 : -1) * (karte.groesse[0] / 2 + 0.6), i & 2 ? karte.decke + 0.4 : -1, zm + (i & 4 ? 1 : -1) * (karte.groesse[1] / 2 + 0.6)).applyMatrix4(blick));
     c.left = kasten.min.x; c.right = kasten.max.x; c.bottom = kasten.min.y; c.top = kasten.max.y; c.near = Math.max(0.5, -kasten.max.z - 2); c.far = -kasten.min.z + 1; c.updateProjectionMatrix();
     this.szene.environment = this.waffe.szene.environment = this.spiegel[L.licht]; this.himmel.visible = W.staerke > 0;
-    this.schattenNeu();
+    this.staubMass(); this.schattenNeu();
   }
 
   schattenNeu(bilder = 2) { this.schattenBilder = Math.max(this.schattenBilder || 0, bilder); }
@@ -173,12 +184,19 @@ class Spiel {
     this.rundenZeit = 0; this.todUhr = 0; this.testBenutzt = false; this.gemeldet = false;
     $('tod').classList.add('aus'); $('ende').classList.add('aus');
     this.menue.alleZu(); $('hud').classList.remove('aus'); this.ton.raum(true);
-    ein.aktiv = true;
+    ein.aktiv = true; document.body.classList.add('im-spiel');
     this.zonenAufbauen();
-    if (!ohneFang) fangen();
+    if (!ohneFang) { this.vollbild(); fangen(); this.touch.drehen(); }
+  }
+
+  // Android kann aus dem Tab heraus Vollbild und Querformat, das iPhone nur als App vom Home-Bildschirm
+  vollbild() {
+    const d = document.documentElement; if (!ein.touch || document.fullscreenElement || !d.requestFullscreen) return;
+    try { const p = d.requestFullscreen({ navigationUI: 'hide' }); p && p.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); } catch (_) { /* geht nicht */ }
   }
 
   zumMenue() {
+    document.body.classList.remove('im-spiel');
     if (this.leistung.aktiv) this.leistung.aufraeumen();
     this.modus = 'menue'; ein.aktiv = false; loslassen(); this.ton.raum(false);
     $('hud').classList.add('aus'); $('tod').classList.add('aus');
@@ -352,6 +370,7 @@ class Spiel {
       const sp = this.spieler;
       const k = GRAD_PRO_ZAEHLUNG * E.empfindlichkeit * DEG * (this.waffe.zielen > 0.5 ? E.zielEmpfindlichkeit * 0.87 : 1);
       if (!sp.tot) { sp.gier -= ein.dx * k; sp.nick = THREE.MathUtils.clamp(sp.nick - ein.dy * k, -89 * DEG, 89 * DEG); }
+      if (ein.touch) this.touch.bild(dt);
       const tdt = this.test.zeitlupe ? TAKT * 0.25 : TAKT;
       if (this.festDt && this.schritte > 0) { this.schritte--; this.rest += dt; }
       else if (!this.festDt) this.rest += dt;
@@ -372,7 +391,10 @@ class Spiel {
         (this.fpsProben ||= []).push(fps);
         if (this.fpsProben.length >= 6) {
           const schnitt = this.fpsProben.reduce((a, b) => a + b, 0) / this.fpsProben.length; this.autoGrafikFertig = true;
-          if (schnitt < 55 && E.grafik !== 'leicht') { E.grafik = E.grafik === 'hoch' ? 'mittel' : 'leicht'; speichern(); this.grafikAnwenden(); this.hud.meldung(`Grafik automatisch auf ${E.grafik === 'leicht' ? 'Leicht' : 'Mittel'} gestellt (${Math.round(schnitt)} B/s)`); }
+          const sparmodus = ein.touch && schnitt > 27 && schnitt < 31.5; // iPhone im Stromsparmodus zeigt fest 30 Bilder, weniger Grafik hilft da nicht
+          if (sparmodus) this.hud.meldung('30 B/s: Stromsparmodus am Handy aus?');
+          else if (ein.touch && schnitt < 52 && (this.sparen || 1) > 0.75) { this.sparen = (this.sparen || 1) - 0.18; this.fpsProben = null; this.autoGrafikFertig = false; this.grafikAnwenden(); }
+          else if (schnitt < 55 && E.grafik !== 'leicht') { E.grafik = E.grafik === 'hoch' ? 'mittel' : 'leicht'; speichern(); this.grafikAnwenden(); this.hud.meldung(`Grafik automatisch auf ${E.grafik === 'leicht' ? 'Leicht' : 'Mittel'} gestellt (${Math.round(schnitt)} B/s)`); }
         }
       }
       const el = $('fps'); el.classList.toggle('aus', !E.fpsZeigen || this.modus === 'menue');
@@ -415,7 +437,7 @@ class Spiel {
       k.fov = 2 * Math.atan(Math.tan(h / 2) / k.aspect) / DEG; k.updateProjectionMatrix();
       if (!this.pausiert && !this.ende) {
         this.effekte.tick(dt * (this.test.zeitlupe ? 0.25 : 1));
-        this.waffe.bild(dt, s, ein.dx, ein.dy);
+        this.waffe.bild(dt, s, ein.dx + ein.tx / GRAD_PRO_ZAEHLUNG, ein.dy + ein.ty / GRAD_PRO_ZAEHLUNG);
         for (const b of this.bots) b.bild(dt);
         this.welt.zeit.value += dt;
         this.rebar.bild(dt);

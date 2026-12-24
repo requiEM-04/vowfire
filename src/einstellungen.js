@@ -7,6 +7,8 @@ const reduziert = typeof matchMedia !== 'undefined' && matchMedia('(prefers-redu
 export const STANDARD = {
   empfindlichkeit: 1.0,       // Grad pro Mauszählung = 0,07 * Wert (übliche Umrechnung taktischer Shooter)
   zielEmpfindlichkeit: 1.0,   // Faktor beim Zielen
+  touchEmpf: 1.0, touchZielEmpf: 0.7, // Handy: Faktor auf Grad je Bildpunkt
+  zielhilfe: 'normal', zielArt: 'tippen', feuerLinks: true, knopfGroesse: 1,
   sichtfeld: 100,             // horizontal, Grad
   kreuz: { farbe: '#7dff6a', laenge: 6, abstand: 4, dicke: 2, punkt: false, umriss: true, dynamisch: true },
   ton: true, lautstaerke: 0.8,

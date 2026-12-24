@@ -1,5 +1,5 @@
 // Töne: alles selbst per Code erzeugt (keine fremden Dateien). Schichten, Hall, Begrenzer.
-import { E } from './einstellungen.js?v=0.5.0';
+import { E } from './einstellungen.js?v=0.6.0';
 
 const SR = 44100;
 
@@ -286,7 +286,8 @@ export class Ton {
   }
 
   startenRoh() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); // iOS kennt auch 'interrupted' (Anruf, App-Wechsel)
+      return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     let ctx;
     try { ctx = new AC({ latencyHint: 'interactive', sampleRate: SR }); } catch (e) { ctx = new AC({ latencyHint: 'interactive' }); }

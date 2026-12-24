@@ -1,6 +1,6 @@
 // Himmel mit Stadt, Lichtkeile durch Fenster und Dachloch, Staub im Sonnenlicht
 import * as THREE from 'three';
-import { textur } from './laden.js?v=0.5.0';
+import { textur } from './laden.js?v=0.6.0';
 
 export async function himmelBauen() {
   const t = await textur('himmel.webp', { mip: false, kacheln: true });

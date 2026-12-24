@@ -1,6 +1,7 @@
 // HUD: Fadenkreuz, Treffermarken, Richtungsbögen, Leben, Munition, Fähigkeiten, Meldungen, Schadenszahlen
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.5.0';
+import { E } from './einstellungen.js?v=0.6.0';
+import { ein } from './eingabe.js?v=0.6.0';
 
 const CACHE = {};
 const $ = (id) => CACHE[id] || (CACHE[id] = document.getElementById(id));
@@ -27,7 +28,7 @@ export class Hud {
     const f = $('faehigkeiten'); f.innerHTML = '';
     this.slots = {};
     for (const [k, name] of [['beton', 'Beton'], ['anker', 'Anker'], ['klopf', 'Klopfen'], ['abriss', 'Abriss']]) {
-      const d = document.createElement('div'); d.className = 'faeh' + (k === 'abriss' ? ' ulti' : '');
+      const d = document.createElement('div'); d.className = 'faeh' + (k === 'abriss' ? ' ulti' : ''); d.dataset.t = k; // am Handy zugleich der Knopf
       d.innerHTML = `<div class="kachel"><div class="abkling"></div><div class="symbol">${SYMBOLE[k]}</div><div class="zeit"></div></div><div class="fuss"><span class="taste"></span><span class="name">${name}</span></div>` +
         (k === 'beton' ? '<div class="ladungen"><i></i><i></i></div>' : '') + (k === 'abriss' ? '<div class="ladungen punkte">' + '<i></i>'.repeat(7) + '</div>' : '');
       f.appendChild(d); this.slots[k] = d;
@@ -101,7 +102,7 @@ export class Hud {
       const z = this.zahlen[i]; z.t -= dt; z.p.y += dt * 0.6;
       const v = z.p.clone().project(sp.kamera);
       if (v.z > 1 || z.t <= 0) { z.el.remove(); this.zahlen.splice(i, 1); continue; }
-      z.el.style.left = ((v.x + 1) / 2 * innerWidth + z.dx) + 'px'; z.el.style.top = ((1 - v.y) / 2 * innerHeight) + 'px';
+      z.el.style.left = ((v.x + 1) / 2 * sp.breite + z.dx) + 'px'; z.el.style.top = ((1 - v.y) / 2 * sp.hoehe) + 'px';
       z.el.style.opacity = Math.min(1, z.t * 3);
     }
     // Leben
@@ -113,7 +114,7 @@ export class Hud {
     const mag = $('muni-mag'); text(mag, w.mag); if (mag._leer !== (w.mag <= 5)) { mag._leer = w.mag <= 5; mag.classList.toggle('leer', mag._leer); }
     text($('muni-res'), sp.test.unendlich ? '∞' : w.reserve);
     if (this._mag !== w.mag) { this._mag = w.mag; this.striche.forEach((el, i) => el.classList.toggle('weg', i >= w.mag)); }
-    const laedt = w.zustand === 'nachladen'; text($('nachlade-hinweis'), laedt ? '' : w.mag === 0 && w.reserve === 0 ? 'KEINE MUNITION' : w.mag <= 5 ? `${tastenName(E.tasten.nachladen)} · NACHLADEN` : '');
+    const laedt = w.zustand === 'nachladen'; text($('nachlade-hinweis'), laedt ? '' : w.mag === 0 && w.reserve === 0 ? 'KEINE MUNITION' : w.mag <= 5 ? ein.touch ? 'NACHLADEN' : `${tastenName(E.tasten.nachladen)} · NACHLADEN` : '');
     stil($('nachlade-balken'), 'opacity', laedt ? '1' : '0'); if (laedt) $('nachlade-balken').firstChild.style.transform = `scaleX(${Math.min(1, w.zeit / w.nachladeDauer).toFixed(3)})`;
     // Fähigkeiten
     const st = sp.rebar.status();

@@ -2,7 +2,7 @@
 // Einziges Modul, das mit Supabase spricht. Geschrieben wird nur über die Datenbank-Funktionen aus
 // werkzeug/migrationen/001_vowfire_konto.sql (Row Level Security; der Browser kennt nur den öffentlichen Schlüssel).
 // Als Gast bleibt nichts gespeichert. Runden, die nicht ankommen, warten im Browser und gehen beim nächsten Mal raus.
-import { textPruefen } from './filter.js?v=0.5.0';
+import { textPruefen } from './filter.js?v=0.6.0';
 
 // Öffentliche Werte (gehören in den Browser, das ist so gedacht)
 const URL_SB = 'https://jgvjjjiwfjxynbzjaxsg.supabase.co';

@@ -1,0 +1,2 @@
+{ "name": "Vowfire", "short_name": "Vowfire", "lang": "de", "start_url": "./", "scope": "./", "display": "fullscreen", "orientation": "landscape", "background_color": "#101214", "theme_color": "#101214",
+  "icons": [{ "src": "assets/symbol-180.png", "sizes": "180x180", "type": "image/png" }, { "src": "assets/symbol-512.png", "sizes": "512x512", "type": "image/png" }] }

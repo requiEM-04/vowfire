@@ -1,6 +1,6 @@
 // Spieler: Kapsel-Bewegung (eigene Kollision gegen Kartenblöcke), Augenhöhe, Schritte
 import * as THREE from 'three';
-import { taste, tasteFrisch } from './eingabe.js?v=0.5.0';
+import { ein, taste, tasteFrisch } from './eingabe.js?v=0.6.0';
 
 export const SP = {
   radius: 0.35, hoehe: 1.8, hoeheGeduckt: 1.3,
@@ -35,7 +35,8 @@ export class Spieler {
   tick(dt, spiel) {
     this.vorher.copy(this.pos);
     if (this.tot) return;
-    const leise = taste('leise'), duckt = taste('ducken');
+    const st = ein.stick, stick = Math.hypot(st.x, st.y); // Handy: weit drücken läuft, leicht drücken schleicht
+    const leise = taste('leise') || (stick > 0 && stick < 0.72), duckt = taste('ducken');
     // Ducken (aufstehen nur, wenn Platz ist)
     const ziel = duckt ? 1 : 0;
     if (ziel < this.duck) {
@@ -47,11 +48,13 @@ export class Spieler {
     let fx = 0, fz = 0;
     if (taste('vor')) fz -= 1; if (taste('zurueck')) fz += 1;
     if (taste('links')) fx -= 1; if (taste('rechts')) fx += 1;
+    fx += st.x; fz += st.y;
     const l = Math.hypot(fx, fz); if (l > 0) { fx /= l; fz /= l; }
     const s = Math.sin(this.gier), c = Math.cos(this.gier);
     const wx = fx * c + fz * s, wz = -fx * s + fz * c;
     let tempo = SP.laufen;
     if (this.duck > 0.5) tempo = SP.geduckt; else if (leise) tempo = SP.leise;
+    if (stick > 0 && stick < 0.72) tempo *= 0.45 + 0.55 * stick / 0.72;
     if (this.zielt) tempo *= SP.zielen;
     this.tempoArt = this.duck > 0.5 ? 'geduckt' : leise ? 'leise' : 'laufen';
 

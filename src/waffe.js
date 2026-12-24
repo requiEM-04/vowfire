@@ -1,11 +1,11 @@
 // Waffe des Spielers: Schießen (Muster, Streuung), Nachladen, Ziehen, Waffe als eigene Bildebene
 import * as THREE from 'three';
-import { ein, tasteFrisch } from './eingabe.js?v=0.5.0';
-import { HAUER } from './waffen_daten.js?v=0.5.0';
-import { klonen, teil } from './modelle.js?v=0.5.0';
-import { wackelFaktor, blitzFaktor } from './einstellungen.js?v=0.5.0';
-import { Schwarm, BILD } from './schwarm.js?v=0.5.0';
-import { neueProbe } from './material.js?v=0.5.0';
+import { ein, tasteFrisch } from './eingabe.js?v=0.6.0';
+import { HAUER } from './waffen_daten.js?v=0.6.0';
+import { klonen, teil } from './modelle.js?v=0.6.0';
+import { wackelFaktor, blitzFaktor } from './einstellungen.js?v=0.6.0';
+import { Schwarm, BILD } from './schwarm.js?v=0.6.0';
+import { neueProbe } from './material.js?v=0.6.0';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion();
@@ -83,7 +83,7 @@ export class Waffe {
     if (spiel.faehigkeitAktiv()) return;
     if (tasteFrisch('nachladen') && this.zustand === 'bereit' && this.mag < this.w.magazin && (this.reserve > 0 || spiel.test.unendlich)) this.nachladenStart();
 
-    if (ein.maus[0] && this.zustand === 'bereit' && this.cooldown <= 0) {
+    if ((ein.maus[0] || ein.mausFrisch[0]) && this.zustand === 'bereit' && this.cooldown <= 0) {
       if (this.mag <= 0) {
         if (ein.mausFrisch[0]) spiel.ton.spielen('leer');
         if (this.reserve > 0 || spiel.test.unendlich) this.nachladenStart();
@@ -122,7 +122,7 @@ export class Waffe {
     const idx = Math.min(this.schussIndex, w.muster.length - 1);
     const vorher = idx > 0 ? w.muster[idx - 1] : [0, 0];
     const m = w.muster[idx];
-    const mf = this.zielen > 0.5 ? w.zielenMuster : 1;
+    const mf = (this.zielen > 0.5 ? w.zielenMuster : 1) * (ein.touch && spiel.einst.zielhilfe !== 'aus' ? 0.6 : 1); // am Handy lässt sich Rückstoß kaum ausgleichen
     // Kamera macht nur einen Teil mit
     this.kick.nick += (m[0] - vorher[0]) * w.kameraAnteil * mf * DEG;
     this.kick.gier += (m[1] - vorher[1]) * w.kameraAnteil * mf * DEG;

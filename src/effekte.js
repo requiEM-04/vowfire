@@ -1,8 +1,8 @@
 // Effekte aus festen Pools: Rauch/Funken/Spuren (schwarm.js), Brocken, Hülsen, Einschüsse, Lichter, Bodenwelle
 import * as THREE from 'three';
-import { blitzFaktor } from './einstellungen.js?v=0.5.0';
-import { Schwarm, BILD } from './schwarm.js?v=0.5.0';
-import { lichtMaterial } from './material.js?v=0.5.0';
+import { blitzFaktor } from './einstellungen.js?v=0.6.0';
+import { Schwarm, BILD } from './schwarm.js?v=0.6.0';
+import { lichtMaterial } from './material.js?v=0.6.0';
 
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color(), NULL4 = new THREE.Matrix4().makeScale(0, 0, 0), VORN = new THREE.Vector3(0, 0, 1);
 const zf = (a) => (Math.random() - 0.5) * a, vec = (x, y, z) => new THREE.Vector3(x, y, z), eins = (n) => Math.floor(Math.random() * n);
@@ -206,7 +206,8 @@ export class Effekte {
   }
 
   leeren() {
-    this.schwarm.leeren(); for (const b of this.b) b.leben = 0; for (const h of this.h) h.leben = 0; this.bLebt = this.hLebt = this.lMax = this.lNext = 0;
+    this.schwarm.leeren(); for (const b of this.b) b.leben = 0; for (const h of this.h) h.leben = 0; this.bLebt = this.hLebt = this.lMax = this.lNext = this.bNext = this.hNext = 0;
+    for (const m of [this.brocken, this.huelsen]) { for (let i = 0; i < m.instanceMatrix.count; i++) m.setMatrixAt(i, NULL4); m.instanceMatrix.needsUpdate = true; } // sonst hängen alte Steine in der Luft, sobald ein neuer fliegt
     this.brocken.count = this.huelsen.count = this.spurenNetz.count = 0; this.brocken.visible = this.huelsen.visible = this.spurenNetz.visible = false; for (const l of this.loecher) l.c = null;
     this.welle.visible = false; for (const l of this.lichter) { l.intensity = 0; l.leben = 0; }
   }

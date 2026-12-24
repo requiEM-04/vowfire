@@ -1,9 +1,9 @@
 // Menüs: Hauptmenü, Pause, Einstellungen, Steuerung, Rundenende, Testtafel
-import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.5.0';
-import { ein, fangen } from './eingabe.js?v=0.5.0';
-import { SYMBOLE, tastenName } from './hud.js?v=0.5.0';
-import { HAUER } from './waffen_daten.js?v=0.5.0';
-import * as konto from './konto.js?v=0.5.0';
+import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.6.0';
+import { ein, fangen } from './eingabe.js?v=0.6.0';
+import { SYMBOLE, tastenName } from './hud.js?v=0.6.0';
+import { HAUER } from './waffen_daten.js?v=0.6.0';
+import * as konto from './konto.js?v=0.6.0';
 
 const $ = (id) => document.getElementById(id);
 const SCHIRME = ['menue', 'pause', 'einstellungen', 'steuerung', 'ende', 'konto'];
@@ -14,7 +14,7 @@ function codeName(c) {
 
 export class Menue {
   constructor(spiel) {
-    this.spiel = spiel; this.zurueckZu = 'menue'; this.reiter = 'maus';
+    this.spiel = spiel; this.zurueckZu = 'menue'; this.reiter = 'maus'; document.querySelector('[data-reiter=maus]').innerHTML = '<span class="nur-maus">Maus & Sicht</span><span class="nur-touch">Touch & Sicht</span>';
     document.querySelectorAll('[data-akt]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); this.aktion(b.dataset.akt, b); }));
     $('schwierigkeit').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { E.schwierigkeit = b.dataset.w; speichern(); this.schwierigkeitZeigen(); }));
     this.schwierigkeitZeigen();
@@ -75,7 +75,7 @@ export class Menue {
     this.kontoZeile();
     const ich = konto.angemeldet();
     $('konto-aus').classList.toggle('aus', !!ich); $('konto-an').classList.toggle('aus', !ich);
-    if (!ich) { setTimeout(() => $('konto-name').focus(), 0); return; }
+    if (!ich) { if (!ein.touch) setTimeout(() => $('konto-name').focus(), 0); return; }
     $('konto-wer').textContent = ich.name;
     const raster = $('konto-werte'), liste = $('konto-runden');
     raster.innerHTML = '<div><small>Lädt …</small></div>'; liste.innerHTML = '';
@@ -118,7 +118,17 @@ export class Menue {
       for (const [w, n] of opts) { const b = document.createElement('button'); b.textContent = n; b.classList.toggle('an', get() === w); b.addEventListener('click', () => { set(w); speichern(); this.nachAenderung(); this.einstBauen(); }); u.append(b); }
       zeile(titel, u);
     };
-    if (this.reiter === 'maus') {
+    const setzen = () => { this.nachAenderung = () => { this.spiel.ton.lautstaerke(); this.spiel.grafikAnwenden(); this.spiel.hud.tastenZeigen(); this.heldBauen(); this.spiel.touch.anwenden(); this.spiel.hud.letzteAusbreitung = -1; }; };
+    if (this.reiter === 'maus' && ein.touch) {
+      regler('Empfindlichkeit', 0.3, 3, 0.05, () => E.touchEmpf, (v) => { E.touchEmpf = v; }, (v) => `× ${v.toFixed(2)}`);
+      regler('Beim Zielen', 0.3, 1.5, 0.05, () => E.touchZielEmpf, (v) => { E.touchZielEmpf = v; }, (v) => `× ${v.toFixed(2)}`);
+      wahl('Zielhilfe', [['aus', 'Aus'], ['normal', 'Normal'], ['stark', 'Stark']], () => E.zielhilfe, (v) => { E.zielhilfe = v; });
+      wahl('Visier-Knopf', [['tippen', 'Tippen'], ['halten', 'Halten']], () => E.zielArt, (v) => { E.zielArt = v; });
+      wahl('Zweiter Feuerknopf links', [[true, 'An'], [false, 'Aus']], () => E.feuerLinks, (v) => { E.feuerLinks = v; });
+      wahl('Knopfgröße', [[0.85, 'Klein'], [1, 'Mittel'], [1.18, 'Groß']], () => E.knopfGroesse, (v) => { E.knopfGroesse = v; });
+      regler('Sichtfeld (horizontal)', 80, 110, 1, () => E.sichtfeld, (v) => { E.sichtfeld = v; }, (v) => `${v}°`);
+      wahl('Schadenszahlen', [[true, 'An'], [false, 'Aus']], () => E.zahlen, (v) => { E.zahlen = v; });
+    } else if (this.reiter === 'maus') {
       regler('Maus-Empfindlichkeit', 0.05, 5, 0.01, () => E.empfindlichkeit, (v) => { E.empfindlichkeit = v; }, (v) => `${v.toFixed(3)} · ${cmPro360(v).toFixed(1)} cm/360°`);
       const feld = document.createElement('input'); feld.type = 'number'; feld.min = 0.01; feld.max = 10; feld.step = 0.001; feld.value = E.empfindlichkeit;
       feld.style.cssText = 'width:110px;background:#222428;color:#eee;border:1px solid rgba(255,255,255,.15);padding:4px;border-radius:0';
@@ -144,6 +154,7 @@ export class Menue {
     } else if (this.reiter === 'ton') {
       wahl('Ton', [[true, 'An'], [false, 'Aus']], () => E.ton, (v) => { E.ton = v; });
       regler('Lautstärke', 0, 1, 0.01, () => E.lautstaerke, (v) => { E.lautstaerke = v; }, (v) => `${Math.round(v * 100)} %`);
+      if (ein.touch) { const h = document.createElement('p'); h.className = 'leise'; h.textContent = 'Nichts zu hören? Prüfe den Stummschalter am Handy.'; box.append(h); }
     } else if (this.reiter === 'bild') {
       wahl('Grafikstufe', [['leicht', 'Leicht'], ['mittel', 'Mittel'], ['hoch', 'Hoch']], () => E.grafik, (v) => { E.grafik = v; });
       wahl('Blitze', [['voll', 'Voll'], ['gedaempft', 'Gedämpft']], () => E.blitze, (v) => { E.blitze = v; });
@@ -159,7 +170,7 @@ export class Menue {
       const r = document.createElement('button'); r.className = 'taste-knopf'; r.textContent = 'Alles zurücksetzen';
       r.addEventListener('click', () => { zuruecksetzen(); this.einstBauen(); this.nachAenderung(); }); box.append(r);
     }
-    this.nachAenderung = () => { this.spiel.ton.lautstaerke(); this.spiel.grafikAnwenden(); this.spiel.hud.tastenZeigen(); this.heldBauen(); this.spiel.hud.letzteAusbreitung = -1; };
+    setzen();
   }
   nachAenderung() { }
 
@@ -188,6 +199,6 @@ export class Menue {
   // ---------- Fähigkeiten im Menü ----------
   heldBauen() {
     $('faehigkeit-liste').innerHTML = [['beton', 'Schnellbeton', 'Kartusche schäumt zu hüfthoher Deckung auf. 2 Ladungen.'], ['anker', 'Ankerbolzen', 'Stahlseil an Wand oder Decke zieht dich hin.'], ['klopf', 'Klopfprobe', 'Zeigt Gegner auf deiner Ebene durch Wände. Sie hören dich.'], ['abriss', 'Abriss', 'Ulti. Sprengt Bruchwände und Deckung auf.']]
-      .map(([k, n, t]) => `<div><div class="symbol">${SYMBOLE[k]}</div><div><b><kbd>${tastenName(E.tasten[k])}</kbd>${n}</b><i>${t}</i></div></div>`).join('');
+      .map(([k, n, t]) => `<div><div class="symbol">${SYMBOLE[k]}</div><div><b>${ein.touch ? '' : `<kbd>${tastenName(E.tasten[k])}</kbd>`}${n}</b><i>${t}</i></div></div>`).join('');
   }
 }
