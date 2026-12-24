@@ -6,7 +6,7 @@ export const LICHT_BREITE = 2048;  // Breite der Licht-Textur
 const FASE = 0.022;                // gebrochene Kanten (m)
 
 // Kachelgröße der Texturen in Metern [Breite, Höhe]
-export const KACHEL = { beton: [3.2, 3.2], estrich: [4, 4], blech: [2, 1], holz: [1.6, 1.6], ziegel: [3, 3] };
+export const KACHEL = { beton: [3.2, 3.2], estrich: [4, 4], blech: [2, 1], holz: [1.6, 1.6], ziegel: [3, 3], klinker: [2.4, 2.4], fliese: [1.6, 3.2], schach: [4, 4], riffel: [1.2, 1.2] };
 
 // Block-Material -> Oberfläche oben / seitlich, Farbton, gebrochene Kanten
 const STOFFE = {
@@ -65,7 +65,7 @@ export function bauen(collider, karte) {
 
   for (const c of collider) {
     if (c.typ !== 'box' || c.m === 'unsichtbar' || c.nurSpieler || c.requisit) continue;
-    const S = STOFFE[c.m], g = 1 + (streu(c.id) - 0.5) * 0.09, ton = S.ton.map((t) => t * g);
+    const S = (karte.stoffe && karte.stoffe[c.m]) || STOFFE[c.m], g = 1 + (streu(c.id) - 0.5) * 0.09, ton = S.ton.map((t) => t * g);
     // welche der 6 Seiten sieht man?
     const da = [[false, false], [false, false], [false, false]];
     for (let a = 0; a < 3; a++) for (let s = 0; s < 2; s++) {
@@ -129,15 +129,15 @@ export function bauen(collider, karte) {
   // Rampen: schräge Lauffläche + senkrechte Seiten
   for (const c of rampen) {
     const [x0, , z0] = c.min, [x1, , z1] = c.max, Hh = (x, z) => c.a * x + c.b * z + c.c, yb = Math.min(c.yu, c.yo);
-    const ton = [0.93, 0.92, 0.9], l = Math.hypot(c.a, 1, c.b), n = [-c.a / l, 1 / l, -c.b / l];
-    const N = netz('estrich'), start = N.idx.length;
+    const R = (karte.stoffe && karte.stoffe.rampe) || { oben: 'estrich', seite: 'beton', ton: [0.93, 0.92, 0.9] }, ton = R.ton, l = Math.hypot(c.a, 1, c.b), n = [-c.a / l, 1 / l, -c.b / l];
+    const N = netz(R.oben), start = N.idx.length;
     const u = c.achse === 'x' ? [1 / Math.hypot(1, c.a), c.a / Math.hypot(1, c.a), 0] : [1, 0, 0];
     const v = c.achse === 'x' ? [0, 0, 1] : [0, c.b / Math.hypot(1, c.b), 1 / Math.hypot(1, c.b)];
     const L = c.achse === 'x' ? (x1 - x0) * Math.hypot(1, c.a) : x1 - x0, T = c.achse === 'x' ? z1 - z0 : (z1 - z0) * Math.hypot(1, c.b);
     const k = anmelden([x0, Hh(x0, z0), z0], u, v, n, L, T);
-    const e = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => eintrag(N, [x, Hh(x, z), z], n, [x / 4, z / 4], k, ton));
+    const e = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => eintrag(N, [x, Hh(x, z), z], n, [x / KACHEL[R.oben][0], z / KACHEL[R.oben][1]], k, ton));
     N.idx.push(e[0], e[2], e[1], e[0], e[3], e[2]); bereich(N, c, start);
-    const B = netz('beton'), s2 = B.idx.length;
+    const B = netz(R.seite), s2 = B.idx.length;
     for (const [a, w, vz] of [[0, x0, -1], [0, x1, 1], [2, z0, -1], [2, z1, 1]]) {
       const lo = a === 0 ? z0 : x0, hi = a === 0 ? z1 : x1, P = (t, y) => (a === 0 ? [w, y, t] : [t, y, w]);
       const h0 = a === 0 ? Hh(w, lo) : Hh(lo, w), h1 = a === 0 ? Hh(w, hi) : Hh(hi, w); if (Math.max(h0, h1) - yb < 0.02) continue;
@@ -145,7 +145,7 @@ export function bauen(collider, karte) {
       if (verdeckt(mitte, c) && verdeckt(oben, c)) continue;
       const nn = [0, 0, 0]; nn[a] = vz; const uu = a === 0 ? [0, 0, 1] : [1, 0, 0];
       const kk = anmelden(P(lo, yb), uu, [0, 1, 0], nn, hi - lo, Math.max(h0, h1) - yb);
-      const q = [[lo, yb], [hi, yb], [hi, h1], [lo, h0]].map(([t, y]) => { const p = P(t, y); return eintrag(B, p, nn, [t / 3.2, y / 3.2], kk, ton); });
+      const q = [[lo, yb], [hi, yb], [hi, h1], [lo, h0]].map(([t, y]) => { const p = P(t, y); return eintrag(B, p, nn, [t / KACHEL[R.seite][0], y / KACHEL[R.seite][1]], kk, ton); });
       const plus = a === 2 ? vz > 0 : vz < 0;
       if (plus) B.idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); else B.idx.push(q[0], q[2], q[1], q[0], q[3], q[2]);
     }

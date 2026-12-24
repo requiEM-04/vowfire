@@ -1,5 +1,5 @@
 // Eingabe: Tasten nach e.code, Maus roh, Pointer Lock mit Rückfall, Browser-Kürzel
-import { E } from './einstellungen.js?v=0.5.0';
+import { E } from './einstellungen.js?v=0.9.0';
 
 export const ein = {
   gedrueckt: new Set(),
@@ -11,10 +11,12 @@ export const ein = {
   aktiv: false,            // Spiel will Eingaben
   aufFang: null,           // Rückruf bei Fang-Änderung
   tasteWarten: null,       // Rückruf für Tasten-Neubelegung
+  // Touch (touch.js): Aktionen statt Tasten, Stick -1..1, Blick in Grad
+  touch: false, akt: new Set(), aktFrisch: new Set(), stick: { x: 0, y: 0 }, tx: 0, ty: 0,
 };
 
-export function taste(aktion) { return ein.gedrueckt.has(E.tasten[aktion]); }
-export function tasteFrisch(aktion) { return ein.frisch.has(E.tasten[aktion]); }
+export function taste(aktion) { return ein.gedrueckt.has(E.tasten[aktion]) || ein.akt.has(aktion); }
+export function tasteFrisch(aktion) { return ein.frisch.has(E.tasten[aktion]) || ein.aktFrisch.has(aktion); }
 
 let leinwand;
 
@@ -36,6 +38,7 @@ export function eingabeStarten(canvas) {
     ein.maus[e.button] = true; ein.mausFrisch[e.button] = true;
   });
   addEventListener('mouseup', (e) => { ein.maus[e.button] = false; });
+  addEventListener('wheel', (e) => { if (ein.gefangen && Math.abs(e.deltaY) > 2) ein.aktFrisch.add('wechseln'); }, { passive: true });
   addEventListener('contextmenu', (e) => e.preventDefault());
   let letzteDx = 0, letzteDy = 0;
   addEventListener('mousemove', (e) => {
@@ -47,6 +50,7 @@ export function eingabeStarten(canvas) {
     ein.dx += mx; ein.dy += my;
   });
   document.addEventListener('pointerlockchange', () => {
+    if (ein.touch) return;
     ein.gefangen = document.pointerLockElement === leinwand;
     if (!ein.gefangen) { ein.maus = [false, false, false]; ein.gedrueckt.clear(); }
     ein.aufFang && ein.aufFang(ein.gefangen);
@@ -58,11 +62,15 @@ export function eingabeStarten(canvas) {
     } catch (_) { /* egal */ }
   });
   addEventListener('beforeunload', (e) => {
-    if (ein.aktiv) { e.preventDefault(); e.returnValue = ''; }
+    if (ein.aktiv && !ein.touch) { e.preventDefault(); e.returnValue = ''; }
   });
 }
 
+// Am Handy gibt es nichts zu fangen: "gefangen" heißt dort nur, dass die Finger das Spiel steuern
+function touchFang(an) { if (ein.gefangen === an) return; ein.gefangen = an; if (!an) { ein.maus = [false, false, false]; ein.akt.clear(); ein.stick.x = ein.stick.y = 0; } ein.aufFang && ein.aufFang(an); }
+
 export async function fangen() {
+  if (ein.touch) { touchFang(true); return; }
   if (!leinwand || document.pointerLockElement === leinwand) return;
   try {
     const p = leinwand.requestPointerLock({ unadjustedMovement: true });
@@ -72,11 +80,11 @@ export async function fangen() {
   }
 }
 
-export function loslassen() { if (document.pointerLockElement) document.exitPointerLock(); }
+export function loslassen() { if (ein.touch) touchFang(false); else if (document.pointerLockElement) document.exitPointerLock(); }
 
 export function bildEnde(tickLief) {
-  if (tickLief) { ein.frisch.clear(); ein.mausFrisch = [false, false, false]; }
-  ein.dx = 0; ein.dy = 0;
+  if (tickLief) frischLeeren();
+  ein.dx = 0; ein.dy = 0; ein.tx = 0; ein.ty = 0;
 }
 
-export function frischLeeren() { ein.frisch.clear(); ein.mausFrisch = [false, false, false]; }
+export function frischLeeren() { ein.frisch.clear(); ein.aktFrisch.clear(); ein.mausFrisch = [false, false, false]; }

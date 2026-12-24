@@ -1,8 +1,8 @@
 // Effekte aus festen Pools: Rauch/Funken/Spuren (schwarm.js), Brocken, Hülsen, Einschüsse, Lichter, Bodenwelle
 import * as THREE from 'three';
-import { blitzFaktor } from './einstellungen.js?v=0.5.0';
-import { Schwarm, BILD } from './schwarm.js?v=0.5.0';
-import { lichtMaterial } from './material.js?v=0.5.0';
+import { blitzFaktor } from './einstellungen.js?v=0.9.0';
+import { Schwarm, BILD } from './schwarm.js?v=0.9.0';
+import { lichtMaterial } from './material.js?v=0.9.0';
 
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color(), NULL4 = new THREE.Matrix4().makeScale(0, 0, 0), VORN = new THREE.Vector3(0, 0, 1);
 const zf = (a) => (Math.random() - 0.5) * a, vec = (x, y, z) => new THREE.Vector3(x, y, z), eins = (n) => Math.floor(Math.random() * n);
@@ -15,6 +15,12 @@ function brockenForm() { // unregelmäßiger Stein
   const g = new THREE.IcosahedronGeometry(0.62, 0), p = g.attributes.position, m = new Map();
   for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map((x) => x.toFixed(3)).join(); if (!m.has(k)) m.set(k, 0.72 + ((m.size * 7919) % 100) / 190); const f = m.get(k); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f); }
   g.computeVertexNormals(); return g;
+}
+
+// Lichtwelle am Boden; stueck berechnet a (Stärke) aus vU und vP
+export function wellenMaterial(stueck, farbe = 0xff6a1a) {
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uA: { value: 0 }, uF: { value: new THREE.Color(farbe) } },
+    vertexShader: 'varying vec2 vU; varying vec3 vP; void main(){ vU = uv; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }', fragmentShader: `uniform float uA; uniform vec3 uF; varying vec2 vU; varying vec3 vP; void main(){ ${stueck} gl_FragColor = vec4( uF * a * uA + ( uF * 0.4 + 0.6 ) * a * a * uA * 0.6, 1.0 ); }` });
 }
 
 export class Effekte {
@@ -49,8 +55,7 @@ export class Effekte {
     this.lNextLicht = 0;
 
     // ---- Bodenwelle (Klopfprobe): Ring am Boden und niedriger Vorhang aus Licht ----
-    const wm = (stueck) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uA: { value: 0 } },
-      vertexShader: 'varying vec2 vU; varying vec3 vP; void main(){ vU = uv; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }', fragmentShader: `uniform float uA; varying vec2 vU; varying vec3 vP; void main(){ ${stueck} gl_FragColor = vec4( vec3( 1.0, 0.42, 0.10 ) * a * uA + vec3( 1.0, 0.8, 0.55 ) * a * a * uA * 0.6, 1.0 ); }` });
+    const wm = (stueck) => wellenMaterial(stueck);
     this.welle = new THREE.Group(); this.welle.visible = false; szene.add(this.welle);
     const boden = new THREE.Mesh(new THREE.RingGeometry(0.55, 1, 96, 1), wm('float r = length( vP.xy ); float a = pow( smoothstep( 0.55, 1.0, r ), 5.0 ) * ( 0.75 + 0.25 * sin( atan( vP.y, vP.x ) * 60.0 ) );')); boden.rotation.x = -Math.PI / 2;
     const vorhang = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 96, 1, true).translate(0, 0.5, 0), wm('float a = pow( 1.0 - vU.y, 3.0 ) * 0.55;')); this.vorhang = vorhang; this.welle.add(boden, vorhang); this.welle.traverse((o) => { o.frustumCulled = false; o.renderOrder = 7; }); this.wellenZeit = 0;
@@ -158,7 +163,8 @@ export class Effekte {
     this.licht(punkt.clone().addScaledVector(N, 0.6), 0xffa050, 90, 22, 0.45);
   }
 
-  ringStart(p, weite) {
+  ringStart(p, weite, farbe = 0xff6a1a, staub = true) {
+    for (const m of this.welle.children) m.material.uniforms.uF.value.setHex(farbe); this.wellenStaubAn = staub;
     this.welle.position.set(p.x, p.y + 0.04, p.z); this.welle.visible = true; this.wellenZeit = 0; this.wellenWeite = weite; this.wellenStaub = 0;
   }
 
@@ -168,7 +174,7 @@ export class Effekte {
     if (this.welle.visible) {
       this.wellenZeit += dt; const k = this.wellenZeit / 0.95, r = 0.4 + (1 - (1 - k) ** 1.6) * this.wellenWeite, a = Math.max(0, 1 - k) ** 1.4 * (0.5 + 0.5 * blitzFaktor());
       this.welle.scale.set(r, 1, r); this.vorhang.scale.y = 1.5 * (1 - k) + 0.1; for (const m of this.welle.children) m.material.uniforms.uA.value = a * 1.3;
-      for (this.wellenStaub += dt * 90; this.wellenStaub > 1; this.wellenStaub--) { const w = Math.random() * 6.283, p = V.set(this.welle.position.x + Math.cos(w) * r, this.welle.position.y + 0.1, this.welle.position.z + Math.sin(w) * r).clone(); if (r < 14) this.staub(p, vec(Math.cos(w) * 1.5, 0.9, Math.sin(w) * 1.5), STAUB.estrich, { leben: 0.6, groesse: 0.12, alpha: 0.35, zieh: 3 }); }
+      if (this.wellenStaubAn) for (this.wellenStaub += dt * 90; this.wellenStaub > 1; this.wellenStaub--) { const w = Math.random() * 6.283, p = V.set(this.welle.position.x + Math.cos(w) * r, this.welle.position.y + 0.1, this.welle.position.z + Math.sin(w) * r).clone(); if (r < 14) this.staub(p, vec(Math.cos(w) * 1.5, 0.9, Math.sin(w) * 1.5), STAUB.estrich, { leben: 0.6, groesse: 0.12, alpha: 0.35, zieh: 3 }); }
       if (k >= 1) this.welle.visible = false;
     }
     this.schwarm.tick(dt);
@@ -206,7 +212,8 @@ export class Effekte {
   }
 
   leeren() {
-    this.schwarm.leeren(); for (const b of this.b) b.leben = 0; for (const h of this.h) h.leben = 0; this.bLebt = this.hLebt = this.lMax = this.lNext = 0;
+    this.schwarm.leeren(); for (const b of this.b) b.leben = 0; for (const h of this.h) h.leben = 0; this.bLebt = this.hLebt = this.lMax = this.lNext = this.bNext = this.hNext = 0;
+    for (const m of [this.brocken, this.huelsen]) { for (let i = 0; i < m.instanceMatrix.count; i++) m.setMatrixAt(i, NULL4); m.instanceMatrix.needsUpdate = true; } // sonst hängen alte Steine in der Luft, sobald ein neuer fliegt
     this.brocken.count = this.huelsen.count = this.spurenNetz.count = 0; this.brocken.visible = this.huelsen.visible = this.spurenNetz.visible = false; for (const l of this.loecher) l.c = null;
     this.welle.visible = false; for (const l of this.lichter) { l.intensity = 0; l.leben = 0; }
   }

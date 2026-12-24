@@ -8,7 +8,7 @@ export async function rohdaten(datei) {
     for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     return u.buffer;
   }
-  const r = await fetch(`assets/${datei}?v=0.5.0`);
+  const r = await fetch(`assets/${datei}?v=0.9.0`);
   if (!r.ok) throw new Error(`${datei} fehlt (${r.status})`);
   return r.arrayBuffer();
 }

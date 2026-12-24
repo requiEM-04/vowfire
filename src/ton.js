@@ -1,5 +1,5 @@
 // Töne: alles selbst per Code erzeugt (keine fremden Dateien). Schichten, Hall, Begrenzer.
-import { E } from './einstellungen.js?v=0.5.0';
+import { E } from './einstellungen.js?v=0.9.0';
 
 const SR = 44100;
 
@@ -58,6 +58,40 @@ const REZEPTE = {
     dazu(out, mal(biquad('lp', 240)(rauschen(n, s + 6)), huelle(n, 0.004, 0.004, 0.10)), 0.55);        // Nachdruck
     let o = biquad('pk', 120, 0.9, 5)(out); o = biquad('hp', 38)(o); o = biquad('lp', 11500)(o);
     return weichEnde(normal(o, 0.95));
+  },
+  schussDorn(v) { // Pistole: heller, kürzer, trocken
+    const n = Math.floor(0.32 * SR), out = new Float32Array(n), s = 700 + v * 13, p = 1.3 + (v - 1) * 0.03;
+    dazu(out, mal(biquad('hp', 1900)(rauschen(n, s)), huelle(n, 0, 0.0003, 0.005)), 1.0);
+    dazu(out, mal(ton(n, 230 * p, 78 * p, 0.03), huelle(n, 0, 0.0008, 0.030)), 0.95);
+    dazu(out, mal(biquad('lp', 620)(rauschen(n, s + 2)), huelle(n, 0, 0.0008, 0.022)), 1.2);
+    dazu(out, mal(biquad('bp', 3200, 4)(rauschen(n, s + 3)), huelle(n, 0.028, 0.0003, 0.004)), 0.4);  // Schlitten
+    dazu(out, mal(biquad('bp', 2300, 4)(rauschen(n, s + 4)), huelle(n, 0.058, 0.0003, 0.005)), 0.3);
+    saettigen(out, 1.6); dazu(out, mal(biquad('bp', 900, 0.7)(rauschen(n, s + 5)), huelle(n, 0.008, 0.005, 0.05)), 0.32);
+    return weichEnde(normal(biquad('lp', 12000)(biquad('hp', 60)(out)), 0.85));
+  },
+  schussSenk(v) { // Scharfschützengewehr: harter Schlag, tiefer Druck, langer Nachhall
+    const n = Math.floor(1.15 * SR), out = new Float32Array(n), s = 800 + v * 17, p = 1 + (v - 1) * 0.03;
+    dazu(out, mal(biquad('hp', 1100)(rauschen(n, s)), huelle(n, 0, 0.0004, 0.013)), 1.15);
+    dazu(out, mal(ton(n, 135 * p, 34 * p, 0.09), huelle(n, 0, 0.001, 0.11)), 1.5);
+    dazu(out, mal(biquad('lp', 300)(rauschen(n, s + 2)), huelle(n, 0, 0.001, 0.07)), 1.9);
+    saettigen(out, 2.3);
+    dazu(out, mal(biquad('bp', 520, 0.6)(rauschen(n, s + 5)), huelle(n, 0.014, 0.010, 0.18)), 0.6);
+    dazu(out, mal(biquad('lp', 210)(rauschen(n, s + 6)), huelle(n, 0.03, 0.03, 0.30)), 0.7);
+    return weichEnde(normal(biquad('lp', 10500)(biquad('hp', 32)(out)), 0.97), 60);
+  },
+  kammer() { // Kammergriff: Riegel, Schleifen, Anschlag
+    const n = Math.floor(0.3 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('bp', 2500, 3)(rauschen(n, 61)), huelle(n, 0, 0.0002, 0.005)), 0.8);
+    dazu(o, mal(biquad('bp', 1500, 1.4)(rauschen(n, 62)), huelle(n, 0.02, 0.02, 0.05)), 0.32);
+    dazu(o, mal(biquad('bp', 1900, 2)(rauschen(n, 63)), huelle(n, 0.12, 0.0003, 0.008)), 1);
+    dazu(o, teiltoene(n, 0.12, [980, 2240, 3710], [0.06, 0.035, 0.02], [0.2, 0.13, 0.06]));
+    return weichEnde(normal(o, 0.75));
+  },
+  waffeWeg() { // Wechsel: Gurt und leichter Metallklick
+    const n = Math.floor(0.28 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('bp', 850, 0.8)(rauschen(n, 71)), huelle(n, 0, 0.03, 0.06)), 0.7);
+    dazu(o, mal(biquad('bp', 2600, 3)(rauschen(n, 72)), huelle(n, 0.16, 0.0003, 0.005)), 0.6); dazu(o, teiltoene(n, 0.16, [1500, 3100], [0.03, 0.02], [0.12, 0.08]));
+    return weichEnde(normal(o, 0.5));
   },
   schussBot(v) { // tiefer und rauer, damit man eigene und fremde Schüsse unterscheidet
     const n = Math.floor(0.5 * SR), out = new Float32Array(n), s = 300 + v * 19, p = 0.82 + v * 0.02;
@@ -235,6 +269,58 @@ const REZEPTE = {
     for (let i = 0; i < n; i++) { const k = i < u ? i / u : 1; o[i] = f(i) * Math.sqrt(k) + (i < u ? f(n + i) * Math.sqrt(1 - k) : 0); }
     return normal(o, 0.5);
   },
+  schussStill(v) { // Schuss in der Stillezone: nur Mechanik und ein dumpfer Stoß
+    const n = Math.floor(0.16 * SR), o = new Float32Array(n), s = 500 + v * 13;
+    dazu(o, mal(biquad('lp', 520)(rauschen(n, s)), huelle(n, 0, 0.0015, 0.018)), 1.2); dazu(o, mal(ton(n, 120, 62, 0.03), huelle(n, 0, 0.002, 0.022)), 0.7);
+    dazu(o, mal(biquad('bp', 2500, 3)(rauschen(n, s + 1)), huelle(n, 0.012, 0.0003, 0.004)), 0.30); dazu(o, mal(biquad('bp', 1800, 4)(rauschen(n, s + 2)), huelle(n, 0.045, 0.0003, 0.005)), 0.22);
+    return weichEnde(normal(o, 0.42));
+  },
+  zoneAuf() { // Luft wird weggezogen, dann ein weicher Schlag und Ruhe
+    const n = Math.floor(1.0 * SR), o = new Float32Array(n), z = rauschen(n, 520); let y = 0;
+    for (let i = 0; i < n; i++) { const t = i / SR, f = t < 0.32 ? 400 + 5200 * (t / 0.32) ** 2 : 300, a = Math.exp(-2 * Math.PI * f / SR); y = (1 - a) * z[i] + a * y; o[i] = y * (t < 0.32 ? (t / 0.32) ** 2 * 0.8 : 0.5 * Math.exp(-(t - 0.32) / 0.02)); }
+    dazu(o, mal(ton(n, 98, 41, 0.09), huelle(n, 0.33, 0.004, 0.17)), 1.0); dazu(o, teiltoene(n, 0.33, [523, 784, 1175], [0.22, 0.15, 0.09], [0.10, 0.06, 0.03]));
+    return weichEnde(normal(o, 0.7), 60);
+  },
+  zoneZu() {
+    const n = Math.floor(0.5 * SR), o = new Float32Array(n), z = biquad('bp', 900, 0.8)(rauschen(n, 530));
+    for (let i = 0; i < n; i++) { const t = i / SR; o[i] = z[i] * Math.sin(Math.PI * Math.min(1, t / 0.45)) ** 2 * 0.6; } dazu(o, teiltoene(n, 0.02, [784, 523], [0.12, 0.2], [0.12, 0.10]));
+    return weichEnde(normal(o, 0.45), 60);
+  },
+  koederAus() {
+    const n = Math.floor(0.5 * SR), o = new Float32Array(n);
+    dazu(o, mal(ton(n, 1500, 140, 0.12, 'dreieck'), huelle(n, 0, 0.002, 0.12)), 0.5); dazu(o, REGEN(n, 540, 12, 0.3, 2200, 4000, 0.4)); dazu(o, mal(biquad('lp', 700)(rauschen(n, 541)), huelle(n, 0.02, 0.002, 0.06)), 0.5);
+    return weichEnde(normal(o, 0.5));
+  },
+  lot() { // weicher Ping, der im Raum steht
+    const n = Math.floor(1.2 * SR), o = new Float32Array(n);
+    dazu(o, teiltoene(n, 0, [1174, 1181, 2349, 587], [0.30, 0.34, 0.10, 0.18], [0.5, 0.4, 0.12, 0.25])); dazu(o, mal(biquad('bp', 1200, 6)(rauschen(n, 550)), huelle(n, 0, 0.01, 0.12)), 0.25);
+    return weichEnde(normal(biquad('lp', 4200)(o), 0.5), 100);
+  },
+  lotTreffer() {
+    const n = Math.floor(0.22 * SR), o = new Float32Array(n);
+    dazu(o, teiltoene(n, 0, [1760, 2637], [0.05, 0.03], [0.5, 0.2])); dazu(o, teiltoene(n, 0.07, [2349], [0.06], [0.35]));
+    return weichEnde(normal(o, 0.4));
+  },
+  gabel() { // Stimmgabel: heller Anschlag, langer reiner Ton, dann saugt es den Klang weg
+    const n = Math.floor(2.2 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('hp', 2600)(rauschen(n, 560)), huelle(n, 0, 0.0003, 0.006)), 0.5); dazu(o, teiltoene(n, 0, [440, 441.6, 2756, 5190], [0.9, 1.0, 0.16, 0.05], [0.6, 0.5, 0.28, 0.14]));
+    dazu(o, mal(ton(n, 74, 33, 0.25), huelle(n, 0.05, 0.03, 0.42)), 1.1); const z = biquad('lp', 900)(rauschen(n, 561)), e = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const t = i / SR; e[i] = t < 0.5 ? (t / 0.5) ** 3 : Math.exp(-(t - 0.5) / 0.05); } dazu(o, mal(z, e), 0.7);
+    return weichEnde(normal(o, 0.8), 200);
+  },
+  kernAn() { // Klauen greifen in den Beton, dann läuft der Zünder an
+    const n = Math.floor(1.3 * SR), o = new Float32Array(n);
+    for (const t of [0, 0.09, 0.17]) { dazu(o, mal(biquad('bp', 900, 1.5)(rauschen(n, 600 + t * 100)), huelle(n, t, 0.0005, 0.03)), 0.9); dazu(o, teiltoene(n, t, [420, 1130, 2210], [0.08, 0.05, 0.03], [0.3, 0.2, 0.1])); }
+    dazu(o, mal(ton(n, 60, 190, 0.5), huelle(n, 0.3, 0.45, 0.2)), 0.7); dazu(o, teiltoene(n, 0.78, [880, 1320], [0.16, 0.12], [0.4, 0.25]));
+    return weichEnde(normal(o, 0.8), 80);
+  },
+  kernPiep() { const n = Math.floor(0.22 * SR), o = new Float32Array(n); dazu(o, teiltoene(n, 0, [987, 1974, 2961], [0.07, 0.04, 0.02], [0.6, 0.22, 0.1])); dazu(o, mal(biquad('bp', 2000, 3)(rauschen(n, 610)), huelle(n, 0, 0.0004, 0.004)), 0.3); return weichEnde(normal(o, 0.6)); },
+  kernAus() { const n = Math.floor(1.0 * SR), o = new Float32Array(n); dazu(o, mal(ton(n, 620, 55, 0.22), huelle(n, 0, 0.004, 0.30)), 0.7); dazu(o, mal(biquad('hp', 2500)(rauschen(n, 620)), huelle(n, 0.05, 0.02, 0.18)), 0.25); dazu(o, teiltoene(n, 0.34, [659, 988], [0.2, 0.2], [0.35, 0.3])); return weichEnde(normal(o, 0.7), 60); },
+  uhr() { const n = Math.floor(0.1 * SR), o = new Float32Array(n); dazu(o, teiltoene(n, 0, [740, 1480], [0.03, 0.015], [0.6, 0.2])); return weichEnde(normal(o, 0.5)); },
+  sieg() { // drei Stahlstäbe aufwärts
+    const n = Math.floor(1.6 * SR), o = new Float32Array(n); [[0, 392], [0.13, 523], [0.26, 784]].forEach(([t, f], i) => dazu(o, teiltoene(n, t, [f, f * 2.76, f * 5.4], [0.5 + i * 0.12, 0.14, 0.05], [0.5, 0.14, 0.05]))); dazu(o, mal(ton(n, 98, 98, 1), huelle(n, 0.26, 0.01, 0.4)), 0.4); return weichEnde(normal(o, 0.6), 200);
+  },
+  niederlage() { const n = Math.floor(1.6 * SR), o = new Float32Array(n); [[0, 330], [0.18, 262], [0.40, 196]].forEach(([t, f], i) => dazu(o, teiltoene(n, t, [f, f * 2.4], [0.42 + i * 0.15, 0.1], [0.5, 0.1]))); dazu(o, mal(ton(n, 82, 49, 0.4), huelle(n, 0.4, 0.02, 0.5)), 0.6); return weichEnde(normal(biquad('lp', 2600)(o), 0.6), 200); },
   welle() {
     const n = Math.floor(1.1 * SR), o = new Float32Array(n);
     const z = rauschen(n, 160); let y1 = 0;
@@ -266,9 +352,9 @@ function hallPuffer(ctx, daten) {
   daten.forEach((q, ch) => { const d = b.getChannelData(ch); if (v === 1) { d.set(q.subarray(0, n)); return; } for (let i = 0; i < n; i++) { const x = i * v, k = Math.floor(x); d[i] = q[k] + ((q[k + 1] || 0) - q[k]) * (x - k); } });
   return b;
 }
-const VARIANTEN = { schuss: 4, schussBot: 3, huelse: 4, einschlagBeton: 4, einschlagMetall: 4, einschlagHolz: 3, schritt: 6 };
+const VARIANTEN = { schuss: 4, schussDorn: 3, schussSenk: 2, schussStill: 3, schussBot: 3, huelse: 4, einschlagBeton: 4, einschlagMetall: 4, einschlagHolz: 3, schritt: 6 };
 
-const VERDECKBAR = new Set(['schussBot', 'schritt', 'magRein', 'explosion', 'bruch', 'einrasten']);
+const VERDECKBAR = new Set(['schussBot', 'schuss', 'schritt', 'magRein', 'explosion', 'bruch', 'einrasten', 'kernPiep', 'leer']);
 
 export class Ton {
   constructor() { this.ctx = null; this.puffer = {}; this.schussStimmen = []; this.bereit = false; this.verdeckt = null; }
@@ -286,7 +372,8 @@ export class Ton {
   }
 
   startenRoh() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); // iOS kennt auch 'interrupted' (Anruf, App-Wechsel)
+      return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     let ctx;
     try { ctx = new AC({ latencyHint: 'interactive', sampleRate: SR }); } catch (e) { ctx = new AC({ latencyHint: 'interactive' }); }
@@ -294,7 +381,7 @@ export class Ton {
     this.haupt = ctx.createGain();
     const komp = ctx.createDynamicsCompressor(); komp.threshold.value = -10; komp.ratio.value = 3; komp.attack.value = 0.003; komp.release.value = 0.15;
     const begr = ctx.createDynamicsCompressor(); begr.threshold.value = -1.5; begr.knee.value = 0; begr.ratio.value = 20; begr.attack.value = 0.001; begr.release.value = 0.08;
-    this.haupt.connect(komp); komp.connect(begr); begr.connect(ctx.destination);
+    this.dumpf = ctx.createBiquadFilter(); this.dumpf.type = 'lowpass'; this.dumpf.frequency.value = 20000; this.dumpf.Q.value = 0.5; this.haupt.connect(this.dumpf); this.dumpf.connect(komp); komp.connect(begr); begr.connect(ctx.destination);
     this.hall = ctx.createConvolver(); this.hall.buffer = hallPuffer(ctx, this.hallRoh || hallDaten());
     this.hallGain = ctx.createGain(); this.hallGain.gain.value = 0.55;
     this.hall.connect(this.hallGain); this.hallGain.connect(this.haupt);
@@ -307,6 +394,9 @@ export class Ton {
   }
 
   raum(an) { if (this.windGain) this.windGain.gain.setTargetAtTime(an ? 0.055 : 0, this.ctx.currentTime, 0.6); }
+
+  // Totenstille: alles klingt wie unter Wasser
+  stille(an) { if (this.dumpf && this.dumpfAn !== an) { this.dumpfAn = an; const t = this.ctx.currentTime, f = this.dumpf.frequency; f.cancelScheduledValues(t); f.setTargetAtTime(an ? 620 : 20000, t + (an ? 0.5 : 0), an ? 0.25 : 0.5); } }
 
   lautstaerke() { if (this.haupt) this.haupt.gain.value = E.ton ? E.lautstaerke : 0; }
 
@@ -343,7 +433,7 @@ export class Ton {
     const h = (o.hall ?? 0.25) * (zu ? 1.3 : 1);
     if (h > 0) { const hs = ctx.createGain(); hs.gain.value = h; aus.connect(hs); hs.connect(this.hall); }
     src.start();
-    if (name === 'schuss' || name === 'schussBot') {
+    if (name.startsWith('schuss')) {
       // höchstens 6 Schuss-Stimmen; älteste weich ausblenden statt hart schneiden
       this.schussStimmen.push(g);
       if (this.schussStimmen.length > 6) { const alt = this.schussStimmen.shift(); alt.gain.setTargetAtTime(0, ctx.currentTime, 0.02); }

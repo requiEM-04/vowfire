@@ -63,7 +63,7 @@ Image.fromarray(aus[::-1], 'RGBA').save(ziel + '.webp', quality=93, alpha_qualit
 V = E[nT:nT + nV, :3] / SKALA; mx = np.maximum(V.max(1), 1e-5); M = np.clip(np.ceil(np.sqrt(np.clip(mx, 0, 1)) * 255), 1, 255) / 255
 rgb = np.clip(np.round(V / (M[:, None] ** 2) * 255), 0, 255); vb = np.concatenate([rgb, M[:, None] * 255], 1).round().astype(np.uint8)
 # Proben in Wänden aus Nachbarn füllen
-PR = {'rohbau': (26, 5, 17), 'stand': (5, 3, 21)}['stand' if 'stand' in ziel else 'rohbau']
+PR = {'rohbau': (26, 5, 17), 'kessel': (24, 5, 19), 'stand': (5, 3, 21)}[ziel.rsplit('_', 1)[1]]
 g = S[:, :12].reshape(PR[2], PR[1], PR[0], 12).copy(); gut = (S[:, 12].reshape(PR[2], PR[1], PR[0]) < 0.5).astype(np.float32); roh_ungueltig = int((gut == 0).sum())
 for _ in range(40):
     if gut.min() > 0: break

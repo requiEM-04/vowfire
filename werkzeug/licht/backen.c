@@ -58,6 +58,7 @@ static int strahl(V o, V d, float *tMax, int schatten) {
 static inline float rnd(unsigned long long *s) { *s ^= *s << 13; *s ^= *s >> 7; *s ^= *s << 17; return (float)((*s >> 40) & 0xffffff) / 16777216.f; }
 static V himmel(V d) { if (!himmelAn) return v(0, 0, 0);
   float h = d.y; if (h < -0.02f) return v(0.16f, 0.15f, 0.17f);
+  if (himmelAn > 1.5f) { float k = powf(1.f - fmaxf(0, h), 3.5f), s = fmaxf(0, dot(d, sonneD)); return add(add(mul(v(0.52f, 0.80f, 1.25f), 1 - k), mul(v(1.15f, 1.16f, 1.12f), k)), mul(v(2.4f, 1.9f, 1.3f), powf(s, 10))); }
   float k = powf(1.f - fmaxf(0, h), 3.5f), s = fmaxf(0, dot(d, sonneD)); V z = v(0.40f, 0.70f, 1.35f), w = v(1.45f, 1.0f, 0.72f);
   V c = add(mul(z, 1 - k), mul(w, k)); return add(c, mul(v(3.2f, 1.7f, 0.75f), powf(s, 10))); }
 static void basis(V n, V *a, V *b) { V h = fabsf(n.y) < 0.9f ? v(0, 1, 0) : v(1, 0, 0); *a = norm(kreuz(h, n)); *b = kreuz(n, *a); }

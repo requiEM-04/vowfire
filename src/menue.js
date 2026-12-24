@@ -1,11 +1,14 @@
 // Menüs: Hauptmenü, Pause, Einstellungen, Steuerung, Rundenende, Testtafel
-import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.5.0';
-import { ein, fangen } from './eingabe.js?v=0.5.0';
-import { SYMBOLE, tastenName } from './hud.js?v=0.5.0';
-import { HAUER } from './waffen_daten.js?v=0.5.0';
-import * as konto from './konto.js?v=0.5.0';
+import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.9.0';
+import { ein, fangen } from './eingabe.js?v=0.9.0';
+import { SYMBOLE, tastenName } from './hud.js?v=0.9.0';
+import { HELDEN } from './held.js?v=0.9.0';
+import { KERN } from './auftrag.js?v=0.9.0';
+import { KARTEN } from './karte.js?v=0.9.0';
+import * as konto from './konto.js?v=0.9.0';
 
 const $ = (id) => document.getElementById(id);
+const WAHL = [['moduswahl', 'modus'], ['schwierigkeit', 'schwierigkeit'], ['kartenwahl', 'karte'], ['waffenwahl', 'waffe']];
 const SCHIRME = ['menue', 'pause', 'einstellungen', 'steuerung', 'ende', 'konto'];
 
 function codeName(c) {
@@ -14,14 +17,15 @@ function codeName(c) {
 
 export class Menue {
   constructor(spiel) {
-    this.spiel = spiel; this.zurueckZu = 'menue'; this.reiter = 'maus';
+    this.spiel = spiel; this.zurueckZu = 'menue'; this.reiter = 'maus'; document.querySelector('[data-reiter=maus]').innerHTML = '<span class="nur-maus">Maus & Sicht</span><span class="nur-touch">Touch & Sicht</span>';
     document.querySelectorAll('[data-akt]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); this.aktion(b.dataset.akt, b); }));
-    $('schwierigkeit').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { E.schwierigkeit = b.dataset.w; speichern(); this.schwierigkeitZeigen(); }));
+    for (const [id, k] of WAHL) $(id).querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { E[k] = b.dataset.w; speichern(); this.schwierigkeitZeigen(); }));
     this.schwierigkeitZeigen();
     document.querySelectorAll('.reiter button').forEach((b) => b.addEventListener('click', () => { this.reiter = b.dataset.reiter; this.einstBauen(); }));
     $('fang-hinweis').addEventListener('click', () => { $('fang-hinweis').classList.add('aus'); fangen(); });
     $('leinwand').addEventListener('click', () => { if (this.spiel.modus !== 'menue' && this.spiel.modus !== 'leistung' && !ein.gefangen && !this.spiel.ende && !SCHIRME.some((s) => this.offen(s))) fangen(); });
     addEventListener('keydown', (e) => { if (e.code === 'F2') { e.preventDefault(); this.testtafel(); } });
+    $('heldwahl').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { E.held = b.dataset.w; speichern(); this.heldBauen(); }));
     this.heldBauen();
     this.kontoStarten();
   }
@@ -30,11 +34,14 @@ export class Menue {
   zeigen(id) { document.body.classList.toggle('im-menue', this.spiel.modus === 'menue'); for (const s of SCHIRME) $(s).classList.toggle('aus', s !== id); if (id === 'menue') $('hud').classList.add('aus'); }
   alleZu() { for (const s of SCHIRME) $(s).classList.add('aus'); }
 
-  schwierigkeitZeigen() { $('schwierigkeit').querySelectorAll('button').forEach((b) => b.classList.toggle('an', b.dataset.w === E.schwierigkeit)); }
+  schwierigkeitZeigen() {
+    for (const [id, k] of WAHL) $(id).querySelectorAll('button').forEach((b) => { b.classList.toggle('an', b.dataset.w === E[k]); b.setAttribute('aria-pressed', b.dataset.w === E[k]); });
+    $('spiel-art').textContent = `${E.modus === 'kern' ? 'Kern' : 'Räumen'} · ${(KARTEN[E.karte] || KARTEN.rohbau).name} · ${E.modus === 'kern' ? KERN.gegner[E.schwierigkeit] : 5} Gegner`;
+  }
 
   aktion(a) {
     const sp = this.spiel; sp.ton.starten();
-    if (a === 'spielen') sp.modusStart('raeumen');
+    if (a === 'spielen') sp.modusStart(E.modus);
     else if (a === 'stand') sp.modusStart('stand');
     else if (a === 'leistung') sp.leistung.start();
     else if (a === 'konto') { this.zurueckZu = 'menue'; this.zeigen('konto'); this.kontoZeigen(); }
@@ -43,7 +50,7 @@ export class Menue {
     else if (a === 'zurueck') { speichern(); this.zeigen(this.zurueckZu); }
     else if (a === 'weiter') sp.weiter();
     else if (a === 'neustart' && sp.modus === 'leistung') sp.leistung.start();
-    else if (a === 'neustart') sp.modusStart(sp.modus === 'menue' ? 'raeumen' : sp.modus);
+    else if (a === 'neustart') sp.modusStart(sp.modus === 'menue' ? E.modus : sp.modus);
     else if (a === 'menue') sp.zumMenue();
   }
 
@@ -75,7 +82,7 @@ export class Menue {
     this.kontoZeile();
     const ich = konto.angemeldet();
     $('konto-aus').classList.toggle('aus', !!ich); $('konto-an').classList.toggle('aus', !ich);
-    if (!ich) { setTimeout(() => $('konto-name').focus(), 0); return; }
+    if (!ich) { if (!ein.touch) setTimeout(() => $('konto-name').focus(), 0); return; }
     $('konto-wer').textContent = ich.name;
     const raster = $('konto-werte'), liste = $('konto-runden');
     raster.innerHTML = '<div><small>Lädt …</small></div>'; liste.innerHTML = '';
@@ -118,7 +125,17 @@ export class Menue {
       for (const [w, n] of opts) { const b = document.createElement('button'); b.textContent = n; b.classList.toggle('an', get() === w); b.addEventListener('click', () => { set(w); speichern(); this.nachAenderung(); this.einstBauen(); }); u.append(b); }
       zeile(titel, u);
     };
-    if (this.reiter === 'maus') {
+    const setzen = () => { this.nachAenderung = () => { this.spiel.ton.lautstaerke(); this.spiel.grafikAnwenden(); this.spiel.hud.tastenZeigen(); this.heldBauen(); this.spiel.touch.anwenden(); this.spiel.hud.letzteAusbreitung = -1; }; };
+    if (this.reiter === 'maus' && ein.touch) {
+      regler('Empfindlichkeit', 0.3, 3, 0.05, () => E.touchEmpf, (v) => { E.touchEmpf = v; }, (v) => `× ${v.toFixed(2)}`);
+      regler('Beim Zielen', 0.3, 1.5, 0.05, () => E.touchZielEmpf, (v) => { E.touchZielEmpf = v; }, (v) => `× ${v.toFixed(2)}`);
+      wahl('Zielhilfe', [['aus', 'Aus'], ['normal', 'Normal'], ['stark', 'Stark']], () => E.zielhilfe, (v) => { E.zielhilfe = v; });
+      wahl('Visier-Knopf', [['tippen', 'Tippen'], ['halten', 'Halten']], () => E.zielArt, (v) => { E.zielArt = v; });
+      wahl('Zweiter Feuerknopf links', [[true, 'An'], [false, 'Aus']], () => E.feuerLinks, (v) => { E.feuerLinks = v; });
+      wahl('Knopfgröße', [[0.85, 'Klein'], [1, 'Mittel'], [1.18, 'Groß']], () => E.knopfGroesse, (v) => { E.knopfGroesse = v; });
+      regler('Sichtfeld (horizontal)', 80, 110, 1, () => E.sichtfeld, (v) => { E.sichtfeld = v; }, (v) => `${v}°`);
+      wahl('Schadenszahlen', [[true, 'An'], [false, 'Aus']], () => E.zahlen, (v) => { E.zahlen = v; });
+    } else if (this.reiter === 'maus') {
       regler('Maus-Empfindlichkeit', 0.05, 5, 0.01, () => E.empfindlichkeit, (v) => { E.empfindlichkeit = v; }, (v) => `${v.toFixed(3)} · ${cmPro360(v).toFixed(1)} cm/360°`);
       const feld = document.createElement('input'); feld.type = 'number'; feld.min = 0.01; feld.max = 10; feld.step = 0.001; feld.value = E.empfindlichkeit;
       feld.style.cssText = 'width:110px;background:#222428;color:#eee;border:1px solid rgba(255,255,255,.15);padding:4px;border-radius:0';
@@ -144,6 +161,7 @@ export class Menue {
     } else if (this.reiter === 'ton') {
       wahl('Ton', [[true, 'An'], [false, 'Aus']], () => E.ton, (v) => { E.ton = v; });
       regler('Lautstärke', 0, 1, 0.01, () => E.lautstaerke, (v) => { E.lautstaerke = v; }, (v) => `${Math.round(v * 100)} %`);
+      if (ein.touch) { const h = document.createElement('p'); h.className = 'leise'; h.textContent = 'Nichts zu hören? Prüfe den Stummschalter am Handy.'; box.append(h); }
     } else if (this.reiter === 'bild') {
       wahl('Grafikstufe', [['leicht', 'Leicht'], ['mittel', 'Mittel'], ['hoch', 'Hoch']], () => E.grafik, (v) => { E.grafik = v; });
       wahl('Blitze', [['voll', 'Voll'], ['gedaempft', 'Gedämpft']], () => E.blitze, (v) => { E.blitze = v; });
@@ -159,7 +177,7 @@ export class Menue {
       const r = document.createElement('button'); r.className = 'taste-knopf'; r.textContent = 'Alles zurücksetzen';
       r.addEventListener('click', () => { zuruecksetzen(); this.einstBauen(); this.nachAenderung(); }); box.append(r);
     }
-    this.nachAenderung = () => { this.spiel.ton.lautstaerke(); this.spiel.grafikAnwenden(); this.spiel.hud.tastenZeigen(); this.heldBauen(); this.spiel.hud.letzteAusbreitung = -1; };
+    setzen();
   }
   nachAenderung() { }
 
@@ -174,12 +192,12 @@ export class Menue {
     schalter('unendlich', 'Unendlich Munition'); schalter('unverwundbar', 'Unverwundbar'); schalter('zeitlupe', 'Zeitlupe');
     schalter('zonen', 'Trefferzonen zeigen'); schalter('keinAbkling', 'Abklingzeiten aus'); schalter('ultiVoll', 'Ulti voll');
     const regel = (n, min, max, schritt, get, set) => { const l = document.createElement('label'); const s = document.createElement('span'); const r = document.createElement('input'); r.type = 'range'; r.min = min; r.max = max; r.step = schritt; r.value = get(); const upd = () => { s.textContent = `${n}: ${get()}`; }; upd(); r.addEventListener('input', () => { set(parseFloat(r.value)); upd(); }); l.append(s, r); t.append(l); };
-    regel('Kadenz', 300, 900, 10, () => HAUER.kadenz, (v) => { HAUER.kadenz = v; });
-    regel('Rumpf', 10, 80, 1, () => HAUER.schaden.rumpf, (v) => { HAUER.schaden.rumpf = v; });
-    regel('Kopf', 50, 200, 1, () => HAUER.schaden.kopf, (v) => { HAUER.schaden.kopf = v; });
-    regel('Beine', 10, 60, 1, () => HAUER.schaden.beine, (v) => { HAUER.schaden.beine = v; });
-    regel('Kamera-Anteil', 0, 1, 0.05, () => HAUER.kameraAnteil, (v) => { HAUER.kameraAnteil = v; });
-    regel('Streuung Laufen', 0, 8, 0.1, () => HAUER.streuLaufen, (v) => { HAUER.streuLaufen = v; });
+    regel('Kadenz', 300, 900, 10, () => this.spiel.waffe.w.kadenz, (v) => { this.spiel.waffe.w.kadenz = v; });
+    regel('Rumpf', 10, 80, 1, () => this.spiel.waffe.w.schaden.rumpf, (v) => { this.spiel.waffe.w.schaden.rumpf = v; });
+    regel('Kopf', 50, 200, 1, () => this.spiel.waffe.w.schaden.kopf, (v) => { this.spiel.waffe.w.schaden.kopf = v; });
+    regel('Beine', 10, 60, 1, () => this.spiel.waffe.w.schaden.beine, (v) => { this.spiel.waffe.w.schaden.beine = v; });
+    regel('Kamera-Anteil', 0, 1, 0.05, () => this.spiel.waffe.w.kameraAnteil, (v) => { this.spiel.waffe.w.kameraAnteil = v; });
+    regel('Streuung Laufen', 0, 8, 0.1, () => this.spiel.waffe.w.streuLaufen, (v) => { this.spiel.waffe.w.streuLaufen = v; });
     const knopf = (n, f) => { const b = document.createElement('button'); b.textContent = n; b.addEventListener('click', f); t.append(b); };
     knopf('Bots neu setzen', () => { for (const b of this.spiel.bots) b.zuruecksetzen(); });
     knopf('Runde neu', () => this.spiel.modusStart(this.spiel.modus === 'menue' ? 'raeumen' : this.spiel.modus));
@@ -187,7 +205,8 @@ export class Menue {
 
   // ---------- Fähigkeiten im Menü ----------
   heldBauen() {
-    $('faehigkeit-liste').innerHTML = [['beton', 'Schnellbeton', 'Kartusche schäumt zu hüfthoher Deckung auf. 2 Ladungen.'], ['anker', 'Ankerbolzen', 'Stahlseil an Wand oder Decke zieht dich hin.'], ['klopf', 'Klopfprobe', 'Zeigt Gegner auf deiner Ebene durch Wände. Sie hören dich.'], ['abriss', 'Abriss', 'Ulti. Sprengt Bruchwände und Deckung auf.']]
-      .map(([k, n, t]) => `<div><div class="symbol">${SYMBOLE[k]}</div><div><b><kbd>${tastenName(E.tasten[k])}</kbd>${n}</b><i>${t}</i></div></div>`).join('');
+    const h = HELDEN[E.held] ? E.held : (E.held = 'rebar'), H = HELDEN[h]; $('held-name').textContent = H.name; $('held-rolle').textContent = H.rolle; document.body.classList.toggle('menue-hush', h === 'hush');
+    $('heldwahl').querySelectorAll('button').forEach((b) => { b.classList.toggle('an', b.dataset.w === h); b.setAttribute('aria-pressed', b.dataset.w === h); });
+    $('faehigkeit-liste').innerHTML = Object.entries(H.plaetze).map(([k, p]) => `<div><div class="symbol">${SYMBOLE[p.bild]}</div><div><b>${ein.touch ? '' : `<kbd>${tastenName(E.tasten[k])}</kbd>`}${p.name}</b><i>${p.text}</i></div></div>`).join('');
   }
 }

@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rohdaten } from './laden.js?v=0.5.0';
-import { probenMaterial, neueProbe } from './material.js?v=0.5.0';
+import { rohdaten } from './laden.js?v=0.9.0';
+import { probenMaterial, neueProbe } from './material.js?v=0.9.0';
 
-const NAMEN = ['hauer', 'bot', 'kartusche', 'bolzengeraet', 'hammer', 'sprengladung'];
+const NAMEN = ['hauer', 'dorn', 'senkblei', 'bot', 'kartusche', 'bolzengeraet', 'hammer', 'sprengladung', 'daempfer', 'koeder', 'echolot', 'stimmgabel', 'kern'];
 const LEUCHTEN = 7; // Stärke der leuchtenden Stellen (Visier, Anzeigen)
 export const M = {};
 let BOT = null, GEWEHR = null;
@@ -26,12 +26,12 @@ export function teil(wurzel, name) {
 }
 
 // Klon mit eigenem Licht. probe = gemeinsame Licht-Uniforms (z. B. alles in der Hand), sonst eigene
-export function klonen(name, probe = neueProbe()) {
+export function klonen(name, probe = neueProbe(), akzent = null) {
   const g = M[name].clone(true), mats = new Map(); g.userData.probe = probe;
   g.traverse((o) => {
     if (!o.isMesh) return; const alt = o.material; o.castShadow = false; o.receiveShadow = true;
     if (alt.name === 'Visier_Glas') { o.material = new THREE.MeshStandardMaterial({ name: 'Visier_Glas', color: 0x0a1210, roughness: 0.04, metalness: 0.2, transparent: true, opacity: 0.16, depthWrite: false }); o.renderOrder = 5; o.receiveShadow = false; return; }
-    if (!mats.has(alt)) mats.set(alt, probenMaterial(alt, { probe, leuchten: LEUCHTEN })); o.material = mats.get(alt);
+    if (!mats.has(alt)) mats.set(alt, probenMaterial(alt, { probe, leuchten: LEUCHTEN, akzent })); o.material = mats.get(alt);
   });
   return g;
 }
@@ -54,12 +54,12 @@ function botVorlage() {
 // Umriss für die Klopfprobe: Kanten glühen, Flächen fast durchsichtig, durch Wände sichtbar
 export function umrissMaterial() {
   return new THREE.ShaderMaterial({
-    transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uA: { value: 0 }, uZeit: { value: 0 } },
+    transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uA: { value: 0 }, uZeit: { value: 0 }, uF: { value: new THREE.Color(0xff6a1a) } },
     vertexShader: `#include <common>\n#include <skinning_pars_vertex>\nvarying vec3 vN, vV; varying float vY;
       void main(){ #include <skinbase_vertex>\n#include <beginnormal_vertex>\n#include <skinnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>
         vec4 mv = modelViewMatrix * vec4( transformed, 1.0 ); vN = normalMatrix * objectNormal; vV = -mv.xyz; vY = transformed.y; gl_Position = projectionMatrix * mv; }`.replace('{ #include', '{\n#include'),
-    fragmentShader: `uniform float uA, uZeit; varying vec3 vN, vV; varying float vY;
-      void main(){ float k = pow( 1.0 - abs( dot( normalize( vN ), normalize( vV ) ) ), 2.2 ); float l = 0.7 + 0.3 * sin( vY * 60.0 - uZeit * 9.0 ); gl_FragColor = vec4( ( vec3( 1.0, 0.36, 0.08 ) * ( 0.10 * l + k * 0.7 ) + vec3( 0.5, 0.4, 0.3 ) * k * k ) * uA, 1.0 ); }`,
+    fragmentShader: `uniform float uA, uZeit; uniform vec3 uF; varying vec3 vN, vV; varying float vY;
+      void main(){ float k = pow( 1.0 - abs( dot( normalize( vN ), normalize( vV ) ) ), 2.2 ); float l = 0.7 + 0.3 * sin( vY * 60.0 - uZeit * 9.0 ); gl_FragColor = vec4( ( uF * ( 0.14 * l + k * 0.95 ) + ( uF * 0.35 + 0.18 ) * k * k ) * uA, min( 0.8, 0.12 + k * 1.1 ) * uA ); }`,
   });
 }
 export function botBauen(farbe = null) {

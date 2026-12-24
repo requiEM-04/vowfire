@@ -1,8 +1,8 @@
 # Standbild fürs Hauptmenü: Rebars Werkzeug auf einer Betonkante im Abendlicht (Cycles, eigene Modelle und Texturen)
-# /opt/bpyenv/bin/python werkzeug/menuebild.py -- assets [Strahlen]
+# /opt/bpyenv/bin/python werkzeug/menuebild.py -- assets [Strahlen] [Größe in %] [Zieldatei] [rebar|hush]
 import bpy, sys, os, math
 from mathutils import Vector, Matrix
-A = sys.argv[sys.argv.index('--') + 1:]; W = os.path.abspath(A[0]); N = int(A[1]) if len(A) > 1 else 72
+A = sys.argv[sys.argv.index('--') + 1:]; W = os.path.abspath(A[0]); N = int(A[1]) if len(A) > 1 else 72; HUSH = len(A) > 4 and A[4] == 'hush'
 bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; S.world = bpy.data.worlds.new('w'); S.world.use_nodes = True; S.world.node_tree.nodes['Background'].inputs[0].default_value = (.20, .27, .40, 1); S.world.node_tree.nodes['Background'].inputs[1].default_value = .22
 def bild(n, farbe): i = bpy.data.images.load(f'{W}/{n}.webp'); i.colorspace_settings.name = 'sRGB' if farbe else 'Non-Color'; return i
 def stoff(n, mass, ton=1.0):
@@ -29,7 +29,12 @@ def modell(n, ort, rot, gr=1.0):
     e.location = ort; e.rotation_euler = [math.radians(x) for x in rot]; e.scale = (gr,) * 3; bpy.context.view_layer.update()
     # auf die Fläche stellen
     dg = bpy.context.evaluated_depsgraph_get(); z = min((o.matrix_world @ v.co).z for o in neu if o.type == 'MESH' for v in o.data.vertices); e.location.z += ort[2] - z; return e
-modell('hauer', (.44, -.10, 0), (0, 88, 66), 1.0); modell('sprengladung', (.84, .40, 0), (90, 0, -24), 1.1); modell('kartusche', (.02, .30, 0), (90, 0, 20), 1.15); modell('kartusche', (.20, .47, 0), (90, 0, 70), 1.15); modell('hammer', (.50, .66, 0), (90, 0, 80), 1.0)
+if HUSH:
+    modell('hauer', (.44, -.10, 0), (0, 88, 66), 1.0); modell('koeder', (.08, .36, 0), (0, 0, 28), 1.25); modell('daempfer', (.40, .42, 0), (0, 0, 20), 1.15); modell('daempfer', (.66, .60, 0), (0, 0, 70), 1.15); modell('echolot', (.86, .34, 0), (62, 0, 150), .95); modell('stimmgabel', (-.17, .02, 0), (90, 0, 62), 1.0)
+    for m in bpy.data.materials:  # orange Lackteile der Waffe in Mint
+        if not m.name.startswith('hauer'): continue
+        t = m.node_tree; p = next(x for x in t.nodes if x.type == 'BSDF_PRINCIPLED'); q = p.inputs['Base Color'].links[0].from_socket; se = t.nodes.new('ShaderNodeSeparateColor'); t.links.new(q, se.inputs[0]); d = t.nodes.new('ShaderNodeMath'); d.operation = 'SUBTRACT'; t.links.new(se.outputs[0], d.inputs[0]); t.links.new(se.outputs[1], d.inputs[1]); g = t.nodes.new('ShaderNodeMath'); g.operation = 'GREATER_THAN'; g.inputs[1].default_value = .25; t.links.new(d.outputs[0], g.inputs[0]); mi = t.nodes.new('ShaderNodeMix'); mi.data_type = 'RGBA'; mi.inputs[7].default_value = (.028, .42, .34, 1); t.links.new(g.outputs[0], mi.inputs[0]); t.links.new(q, mi.inputs[6]); t.links.new(mi.outputs[2], p.inputs['Base Color'])
+else: modell('hauer', (.44, -.10, 0), (0, 88, 66), 1.0); modell('sprengladung', (.84, .40, 0), (90, 0, -24), 1.1); modell('kartusche', (.02, .30, 0), (90, 0, 20), 1.15); modell('kartusche', (.20, .47, 0), (90, 0, 70), 1.15); modell('hammer', (.50, .66, 0), (90, 0, 80), 1.0)
 # Sonne durch ein Fenster: Blende mit Sprossen
 sd = bpy.data.lights.new('s', 'SUN'); sd.energy = 11; sd.color = (1, .58, .27); sd.angle = .012; so = bpy.data.objects.new('s', sd); S.collection.objects.link(so); ri = Vector((-.80, .52, -.42)).normalized(); so.rotation_euler = ri.to_track_quat('-Z', 'Y').to_euler()
 schw = bpy.data.materials.new('b'); mitte = Vector((.35, .25, .1)) - ri * 4; q = ri.to_track_quat('-Z', 'Y').to_matrix().to_4x4()

@@ -1,14 +1,14 @@
 // Welt: Bild aus Kartendaten (mit vorberechnetem Licht), Collider, Raycasts, Bodenhöhe, Wegnetz
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bauen, colliderAus } from './bau.js?v=0.5.0';
-import { requisiten } from './requisiten.js?v=0.5.0';
-import { textur, rohdaten } from './laden.js?v=0.5.0';
-import { lichtMaterial, Proben, halb } from './material.js?v=0.5.0';
-import { strahlenBauen, staubBauen } from './himmel.js?v=0.5.0';
-import { SONNE, PROBEN } from './licht_werte.js?v=0.5.0';
+import { bauen, colliderAus } from './bau.js?v=0.9.0';
+import { requisiten } from './requisiten.js?v=0.9.0';
+import { textur, rohdaten } from './laden.js?v=0.9.0';
+import { lichtMaterial, Proben, halb } from './material.js?v=0.9.0';
+import { strahlenBauen, staubBauen } from './himmel.js?v=0.9.0';
+import { SONNE, PROBEN } from './licht_werte.js?v=0.9.0';
 
-const OBERFLAECHEN = { beton: {}, estrich: { normal: 1.0 }, blech: { metall: 0.35 }, holz: {}, ziegel: { einmal: true } };
+const OBERFLAECHEN = { beton: {}, estrich: { normal: 1.0 }, blech: { metall: 0.35 }, holz: {}, ziegel: { einmal: true }, klinker: {}, fliese: {}, schach: {}, riffel: { metall: 0.5 } };
 
 export class Welt {
   constructor(szene) {
@@ -23,7 +23,7 @@ export class Welt {
     const T = this.tex;
     await Promise.all([
       ...Object.keys(OBERFLAECHEN).flatMap((n) => [textur(n + '.webp', { aniso }).then((t) => { T[n] = t; }), textur(n + '_n.webp', { srgb: false, aniso }).then((t) => { T[n + '_n'] = t; })]),
-      textur('schilder.webp', { kacheln: false, aniso }).then((t) => { T.schilder = t; }),
+      ...[...new Set(karten.map((k) => k.schilderBild || 'schilder'))].map((n) => textur(n + '.webp', { kacheln: false, aniso }).then((t) => { T[n] = t; })),
       ...karten.map(async (k) => {
         const n = k.licht.licht, [lm, roh] = await Promise.all([textur(`licht_${n}.webp`, { kacheln: false, mip: false, aniso: 1 }), rohdaten(`licht_${n}.bin`)]);
         const [nv, np] = new Uint32Array(roh, 0, 2); lm.channel = 1;
@@ -50,7 +50,7 @@ export class Welt {
       const idx = new Uint16Array(N.idx); geo.setIndex(new THREE.BufferAttribute(idx.slice(), 1)); geo.computeBoundingSphere();
       const schild = s === 'schild', O = OBERFLAECHEN[s] || {};
       const mat = lichtMaterial(new THREE.MeshStandardMaterial(schild
-        ? { map: T.schilder, lightMap: T['licht_' + n], vertexColors: true, roughness: 0.75, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }
+        ? { map: T[karte.schilderBild || 'schilder'], lightMap: T['licht_' + n], vertexColors: true, roughness: 0.75, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }
         : { map: T[s], normalMap: T[s + '_n'], lightMap: T['licht_' + n], vertexColors: true, roughness: 1, metalness: O.metall || 0 }), 'karte', { gepackt: !schild });
       const m = new THREE.Mesh(geo, mat); m.name = s; m.receiveShadow = true; m.castShadow = !schild; if (schild) m.renderOrder = 1; m.matrixAutoUpdate = false; g.add(m);
       F.netze.push({ geo, idx, bereiche: N.bereiche });
@@ -79,7 +79,7 @@ export class Welt {
     this.gruppe.clear(); this.gruppe.add(F.gruppe); this.karte = karte; this.proben = F.proben; this.schoen = F.schoen;
     this.collider = colliderAus(karte); this.wegpunkte = [];
     for (const w of karte.wegpunkte) {
-      const y = this.boden(w[0], w[1], 0.05, karte.decke - 1);
+      const y = this.boden(w[0], w[1], 0.05, w[3] ?? karte.decke - 1);
       this.wegpunkte.push({ i: this.wegpunkte.length, x: w[0], z: w[1], y, deckung: !!w[2], n: [] });
     }
     this.netzVerbinden();

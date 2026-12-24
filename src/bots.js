@@ -1,6 +1,6 @@
 // Bots: Wache, Bemerken (Sicht/Gehör), Gefecht aus Deckung, Suchen. Kein Schummeln: nur Gesehenes/Gehörtes.
 import * as THREE from 'three';
-import { botBauen, gewehrBauen } from './modelle.js?v=0.5.0';
+import { botBauen, gewehrBauen } from './modelle.js?v=0.9.0';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3();
@@ -69,7 +69,7 @@ export class Bot {
     this.pfad = null; this.pfadI = 0; this.ziel = null;
     this.deckung = null; this.phase = 'hin'; this.phaseZeit = 0; this.zyklen = 0;
     this.mag = 25; this.cooldown = 0; this.salveRest = 0; this.zielZeit = 0;
-    this.duck = 0; this.duckZiel = 0; this.taub = 0; this.xray = 0;
+    this.duck = 0; this.duckZiel = 0; this.taub = 0; this.xray = 0; this.xrayMax = 3; this.stille = 0; this.laerm = 0; this.koeder = null; this.auftrag = null; this.arbeitet = null; this.verzug = 0; this.stur = false;
     this.lauf = 0; this.zuck = 0; this.zuckRi = 1; this.schrittWeg = 0;
     this.wahrTakt = Math.random() * 0.1; this.festsitz = 0; this.altPos = this.pos.clone();
     this.wartet = zufall(0.5, 2);
@@ -133,14 +133,34 @@ export class Bot {
     if (this.gewehr) { const n = this.gewehr.netz; this.spiel.szene.attach(n); this.gewehrLos = true; this.gewehrV.set(richtung.x * 1.5 + (Math.random() - 0.5), 1.6, richtung.z * 1.5 + (Math.random() - 0.5)); }
   }
 
+  // Umriss durch Wände: Dauer in s, Farbe des Helden
+  xrayAn(dauer, farbe) { if (this.xray <= 0) this.xrayMax = dauer; this.xray = Math.max(this.xray, dauer); this.k.umriss.material.uniforms.uF.value.setHex(farbe); }
+
+  // Totenstille: hört nichts, verliert die Fährte und reagiert langsamer
+  stilleAn(dauer) {
+    if (this.tot || this.puppe) return; this.stille = dauer; this.sichtZeit = 0; this.reakBedarf = null; this.rufZeit = 0; this.koeder = null;
+    if (!this.sieht && this.zustand !== 'wache') { this.zustand = 'suchen'; this.phaseZeit = 0; this.pfad = null; this.wissen.letzte = null; if (this.deckung) { this.deckung.besetzt = null; this.deckung = null; } }
+  }
+
+  // Auftrag im Modus "Kern": { art, ziel, blick, tempo }. Gefecht und Neugier gehen vor, danach macht der Bot hier weiter
+  auftragSetzen(a) { this.auftrag = a; if (this.zustand === 'wache') this.pfad = null; }
+  auftragTick(dt) {
+    const a = this.auftrag; if (this.verzug > 0) { this.verzug -= dt; return; }
+    const da = Math.hypot(a.ziel.x - this.pos.x, a.ziel.z - this.pos.z) < 0.5 && Math.abs(a.ziel.y - this.pos.y) < 0.8;
+    if (!da) { if (!this.pfad || this.pfadI >= this.pfad.length) this.pfadZu(a.ziel); this.laufen(dt, a.tempo); return; }
+    this.pfad = null; if (a.art === 'legen' || a.art === 'entschaerfen') { this.arbeitet = a.art; this.duckZiel = 1; this.blickAuf(a.blick); return; }
+    const g = Math.atan2(-(a.blick.x - this.pos.x), -(a.blick.z - this.pos.z)); this.zielGier = g + Math.sin(this.spiel.zeit * 0.55 + this.start[0]) * 0.45; // Winkel absuchen
+  }
+
   // Wahrnehmung -------------
-  hoeren(pos, radius, art) {
-    if (this.tot || this.puppe || this.taub > 0) return;
+  hoeren(pos, radius, art, koeder = null) {
+    if (this.tot || this.puppe || this.taub > 0 || this.stille > 0) return;
     const d = pos.distanceTo(this.pos); if (d > radius) return;
     const fehler = 0.5 + d / radius * 3;
     if (this.zustand === 'alarm' && this.wissen.letzte && this.wissen.letzte.distanceTo(pos) > 3) this.pfad = null;
     this.wissen.letzte = pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * fehler, 0, (Math.random() - 0.5) * fehler));
-    this.wissen.zeit = this.spiel.zeit;
+    this.wissen.zeit = this.spiel.zeit; this.koeder = koeder;
+    if (this.stur) return;
     if (this.zustand === 'wache' || this.zustand === 'suchen') {
       if (art === 'schuss' || art === 'hammer' || art === 'explosion') this.gefechtStart();
       else { this.zustand = 'alarm'; this.pfad = null; this.phaseZeit = 0; this.spiel.ton.spielen('einrasten', { pos: this.pos, laut: 0.25, tonhoehe: 0.8, hall: 0.1 }); }
@@ -166,7 +186,7 @@ export class Bot {
     this.sieht = sichtbar;
     if (sichtbar) {
       // Reaktionszeit: erst nach einer Weile "erkannt"
-      const bedarf = this.reakBedarf ?? (this.reakBedarf = zufall(...this.d.reak) * (dist > 30 ? 1.6 : 1) * (sp.duck > 0.5 ? 1.25 : 1));
+      const bedarf = this.reakBedarf ?? (this.reakBedarf = zufall(...this.d.reak) * (dist > 30 ? 1.6 : 1) * (sp.duck > 0.5 ? 1.25 : 1) * (this.stille > 0 ? 2.4 : 1));
       this.sichtZeit += dt;
       if (this.sichtZeit >= bedarf || this.zustand === 'gefecht' && this.sichtZeit > bedarf * 0.5) {
         this.erkannt = true;
@@ -180,8 +200,9 @@ export class Bot {
   }
 
   gefechtStart() {
+    if (this.stur) return; // die Zeit drängt: Auftrag geht vor
     // Nachbarn rufen: sie wissen nur ungefähr, wo etwas ist
-    if (this.zustand !== 'gefecht' && this.wissen.letzte) for (const b of this.spiel.bots) if (b !== this && !b.tot && !b.puppe && b.zustand !== 'gefecht' && b.pos.distanceTo(this.pos) < 13) b.rufZeit = zufall(0.5, 1.1), b.rufZiel = this.wissen.letzte.clone();
+    if (this.zustand !== 'gefecht' && this.wissen.letzte && !(this.stille > 0)) for (const b of this.spiel.bots) if (b !== this && !b.tot && !b.puppe && !(b.stille > 0) && b.zustand !== 'gefecht' && b.pos.distanceTo(this.pos) < 13) b.rufZeit = zufall(0.5, 1.1), b.rufZiel = this.wissen.letzte.clone();
     this.zustand = 'gefecht'; this.phase = 'hin'; this.zyklen = 0; this.deckungWaehlen();
   }
 
@@ -254,6 +275,8 @@ export class Bot {
     this.zuck = Math.max(0, this.zuck - dt * 6);
     if (this.xray > 0) this.xray -= dt;
     if (this.taub > 0) this.taub -= dt;
+    if (this.stille > 0) this.stille -= dt;
+    this.laerm = Math.max(0, this.laerm - dt); if (this.tempo > 1 || this.nachladen > 0) this.laerm = Math.max(this.laerm, 0.35);
     if (this.tot) { this.todZeit += dt; this.aktualisieren(dt); return; }
     if (this.puppe) { this.puppeTick(dt); this.aktualisieren(dt); return; }
     if (spiel.test.botsAus) { this.tempo = 0; this.aktualisieren(dt); return; }
@@ -266,9 +289,11 @@ export class Bot {
     const nurStehen = spiel.test.nurStehen;
     const sp = spiel.spieler;
 
+    this.arbeitet = null;
     if (this.zustand === 'wache') {
       this.duckZiel = 0;
-      if (!nurStehen && this.route.length) {
+      if (this.auftrag && !nurStehen) { this.auftragTick(dt); if (this.stur && this.sieht && this.erkannt && !this.arbeitet) { if (this.mag <= 0) this.mag = 12; this.feuern(dt, this.tempo > 0); } }
+      else if (!nurStehen && this.route.length) {
         if (!this.pfad || this.pfadI >= this.pfad.length) {
           this.wartet -= dt;
           if (this.wartet <= 0) { this.routeI = (this.routeI + 1) % this.route.length; const w = this.route[this.routeI]; this.pfadZu(new THREE.Vector3(w.x, w.y, w.z)); this.wartet = zufall(1, 3); }
@@ -292,7 +317,7 @@ export class Bot {
     }
 
     // Drehen
-    if (this.zustand === 'gefecht' && (this.sieht && this.erkannt)) this.blickAuf(sp.pos);
+    if ((this.zustand === 'gefecht' || this.stur && !this.arbeitet) && this.sieht && this.erkannt) this.blickAuf(sp.pos);
     else if (this.blickGier != null) this.zielGier = this.blickGier;
     let dg = ((this.zielGier - this.gier + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
     const dreh = (this.zustand === 'gefecht' ? 7 : 3.5) * dt;
@@ -354,12 +379,19 @@ export class Bot {
       this.duckZiel = 0;
       if (this.deckungArt === 'voll' && this.spaehPunkt && !nurStehen) { this.pfad = [new THREE.Vector3(this.spaehPunkt.x, this.spaehPunkt.y, this.spaehPunkt.z)]; this.pfadI = 0; this.laufen(dt, 3.2); }
       if (this.wissen.letzte && !siehtSpieler) this.blickAuf(this.wissen.letzte);
-      if (siehtSpieler) this.feuern(dt, false);
+      if (siehtSpieler) this.feuern(dt, false); else this.koederBeschiessen(dt);
       if (this.phaseZeit > this.spaehDauer || this.salveRest <= 0 || this.mag <= 0) { this.phase = 'verstecken'; this.phaseZeit = 0; this.versteckDauer = zufall(...d.pause); }
     }
   }
 
-  feuern(dt, bewegt) {
+  // Auf den Echo-Köder hereinfallen: wer ihn sieht und niemanden sonst, schießt auf ihn
+  koederBeschiessen(dt) {
+    const k = this.koeder; if (!k) return; if (k.weg) { this.koeder = null; return; }
+    if (!this.welt.sicht(this.auge.clone(), k.kopf)) return;
+    this.blickAuf(k.pos); this.feuern(dt, false, k);
+  }
+
+  feuern(dt, bewegt, koeder = null) {
     const spiel = this.spiel, d = this.d;
     if (spiel.test.botsSchiessenNicht || this.mag <= 0) return;
     this.zielZeit += dt;
@@ -370,7 +402,7 @@ export class Bot {
     if (this.salveRest <= 0) { this.cooldown = zufall(0.35, 0.7); this.salveRest = Math.floor(zufall(d.salve[0], d.salve[1] + 1)); }
     // Ziel: Brust, manchmal Kopf
     const sp = spiel.spieler;
-    const ziel = Math.random() < 0.18 ? spiel.augePos().clone() : new THREE.Vector3(sp.pos.x, sp.pos.y + 1.15 - sp.duck * 0.35, sp.pos.z);
+    const ziel = koeder ? koeder.kopf.clone() : Math.random() < 0.18 ? spiel.augePos().clone() : new THREE.Vector3(sp.pos.x, sp.pos.y + 1.15 - sp.duck * 0.35, sp.pos.z);
     const mund = this.muendungWelt();
     const dir = new THREE.Vector3().subVectors(ziel, mund).normalize();
     // erste Schüsse nach dem Entdecken sind ungenau, danach schießt der Bot sich ein
@@ -380,7 +412,7 @@ export class Bot {
     const hoch = new THREE.Vector3().crossVectors(rechts, dir);
     dir.addScaledVector(rechts, Math.cos(a) * r).addScaledVector(hoch, Math.sin(a) * r).normalize();
     spiel.botSchuss(this, mund, dir, d.schaden);
-    this.rueckstoss = 1;
+    this.rueckstoss = 1; this.laerm = 0.6; if (koeder) koeder.getroffen(dir, mund);
   }
 
   muendungWelt() {
@@ -458,8 +490,8 @@ export class Bot {
   bild(dt) {
     const T = this.k.mat.userData.treffer; if (this.welt.proben) this.welt.proben.setzen(this.k.mat.userData.probe, this.pos.x, this.pos.y + 1.1, this.pos.z, dt > 0 ? Math.min(1, dt * 7) : 1);
     this.blitz = Math.max(0, this.blitz - dt * 9); T.uTreffer.value = this.blitz * this.blitz * 0.9;
-    T.uLeucht.value = this.tot ? Math.max(0, (this.todZeit < 0.5 && Math.sin(this.todZeit * 70) > 0 ? 0.8 : 0)) : 1;
-    const u = this.k.umriss; u.visible = this.xray > 0; if (u.visible) { u.material.uniforms.uA.value = Math.min(1, this.xray * 2.5) * Math.min(1, (3 - this.xray) * 5 + 0.2); u.material.uniforms.uZeit.value = this.spiel.zeit; }
+    T.uLeucht.value = this.tot ? Math.max(0, (this.todZeit < 0.5 && Math.sin(this.todZeit * 70) > 0 ? 0.8 : 0)) : this.stille > 0 ? 0.12 + 0.10 * Math.max(0, Math.sin(this.spiel.zeit * 3)) : 1;
+    const u = this.k.umriss; u.visible = this.xray > 0; if (u.visible) { u.material.uniforms.uA.value = Math.min(1, this.xray * 2.5) * Math.min(1, (this.xrayMax - this.xray) * 5 + 0.2); u.material.uniforms.uZeit.value = this.spiel.zeit; }
   }
 
   entfernen() { this.wurzel.removeFromParent(); if (this.gewehr) { this.gewehr.netz.removeFromParent(); this.gewehr.weg(); } this.k.weg(); if (this.deckung) this.deckung.besetzt = null; }
