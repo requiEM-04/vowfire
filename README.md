@@ -15,6 +15,7 @@ Taktischer Helden-Shooter in Ego-Sicht im Browser. Vorerst Solo gegen Bots, die 
 - **Schießstand:** feste und fahrende Ziele, 5–40 m.
 - **Held Rebar:** C Schnellbeton · Q Ankerbolzen · E Klopfprobe · X Abriss (Ulti).
 - **Held Hush:** C Stillezone · Q Echo-Köder · E Echolot · X Totenstille (Ulti). Gewählt wird im Hauptmenü.
+- **Held Glare:** C Blendlaterne · Q Trugbild · E Lichtschranke · X Brennglas (Ulti).
 - **Am Handy:** links ziehen läuft, rechts ziehen schaut, Knöpfe rechts. Quer halten. Vollbild am iPhone: Teilen → Zum Home-Bildschirm.
 - **F2:** Testtafel.
 

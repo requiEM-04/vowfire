@@ -57,3 +57,11 @@
 - **Farbe:** alle rot. Schwarz und Weiß nur als Kennung, kein Gelb, keine Heldenfarbe.
 - **Schildtreffer:** Funken und dumpfer Schlag statt Trefferton, damit man sofort umdenkt. Beim Bruch fällt die Platte wirklich zu Boden.
 - **Wellen:** kurz ansagen, dann freie Sicht. Zwischen den Wellen Ruhe, die Welt steht, drei Karten in Heldenfarbe.
+
+# Regie-Blatt: Glare (v0.11)
+- **Der eine Moment:** Das Brennglas klappt hoch, dahinter leuchten Umrisse auf, und der erste Schuss geht durch die Wand.
+- **Farbe:** Violett, sonst nirgends im Spiel. Gegner bleiben rot, der Auftrag gelb.
+- **Blendlaterne:** kurz laden, dann ein Schein an der Laterne selbst. Nie ein weißer Bildschirm, auch nicht bei „Voll“. Getroffene taumeln mit dunklem Visier.
+- **Trugbild:** sofort als Licht zu erkennen, Zeilen laufen nach oben. Bei Treffern reißt das Bild, am Ende zerfällt es in Funken.
+- **Lichtschranke:** dünner Strahl, der beim Auslösen einmal aufleuchtet. Dreitonsignal, das man auch im Gefecht hört.
+- **Brennglas:** nur der Rand färbt sich, die Mitte bleibt frei zum Zielen. Schüsse ziehen einen violetten Strich.

@@ -1,8 +1,8 @@
 // Effekte aus festen Pools: Rauch/Funken/Spuren (schwarm.js), Brocken, Hülsen, Einschüsse, Lichter, Bodenwelle
 import * as THREE from 'three';
-import { blitzFaktor } from './einstellungen.js?v=0.10.0';
-import { Schwarm, BILD } from './schwarm.js?v=0.10.0';
-import { lichtMaterial } from './material.js?v=0.10.0';
+import { blitzFaktor } from './einstellungen.js?v=0.11.0';
+import { Schwarm, BILD } from './schwarm.js?v=0.11.0';
+import { lichtMaterial } from './material.js?v=0.11.0';
 
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color(), NULL4 = new THREE.Matrix4().makeScale(0, 0, 0), VORN = new THREE.Vector3(0, 0, 1);
 const zf = (a) => (Math.random() - 0.5) * a, vec = (x, y, z) => new THREE.Vector3(x, y, z), eins = (n) => Math.floor(Math.random() * n);
@@ -71,7 +71,7 @@ export class Effekte {
   staub(p, v, farbe, o = {}) {
     this.schwarm.neu({ p, v, leben: 1, groesse: 0.3, wachs: 1.5, alpha: 0.5, zieh: 2.5, bild: BILD.rauch + eins(4), drehV: zf(0.8), ...o, farbe: this.beleuchtet(farbe, p, o.hell || 1) });
   }
-  funke(p, v, leben = 0.25, breite = 0.012) { this.schwarm.neu({ p, v, leben, groesse: breite, alpha: 1, add: 1, g: 9.8, zieh: 1.2, bild: BILD.funke, zug: 0.022, farbe: [5, 2.6, 0.9], farbe2: [3, 0.7, 0.1] }); }
+  funke(p, v, leben = 0.25, breite = 0.012, farbe = [5, 2.6, 0.9], farbe2 = farbe[2] > 1 ? farbe : [3, 0.7, 0.1]) { this.schwarm.neu({ p, v, leben, groesse: breite, alpha: 1, add: 1, g: 9.8, zieh: 1.2, bild: BILD.funke, zug: 0.022, farbe, farbe2 }); }
   schein(p, groesse, farbe, leben) { this.schwarm.neu({ p, leben, groesse, alpha: blitzFaktor(), add: 1, bild: BILD.schein, farbe }); }
 
   lichtBei(netz, i, p) { const u = this.welt.proben ? this.welt.proben.mittel(p, this.umg) : [0.4, 0.4, 0.4], a = netz.geometry.attributes.aUmg; a.setXYZ(i, u[0], u[1], u[2]); a.needsUpdate = true; }

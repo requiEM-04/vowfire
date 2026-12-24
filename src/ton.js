@@ -1,5 +1,5 @@
 // Töne: alles selbst per Code erzeugt (keine fremden Dateien). Schichten, Hall, Begrenzer.
-import { E } from './einstellungen.js?v=0.10.0';
+import { E } from './einstellungen.js?v=0.11.0';
 
 const SR = 44100;
 
@@ -308,6 +308,23 @@ const REZEPTE = {
     for (let i = 0; i < n; i++) { const t = i / SR; e[i] = t < 0.5 ? (t / 0.5) ** 3 : Math.exp(-(t - 0.5) / 0.05); } dazu(o, mal(z, e), 0.7);
     return weichEnde(normal(o, 0.8), 200);
   },
+  blendeLaden() { const n = Math.floor(0.4 * SR), o = new Float32Array(n); dazu(o, mal(ton(n, 700, 3400, 0.22), huelle(n, 0, 0.22, 0.03)), 0.5); dazu(o, teiltoene(n, 0, [1900, 3100], [0.03, 0.02], [0.4, 0.2])); return weichEnde(normal(o, 0.5)); },
+  blende() { // Verschluss klappt auf, Glas singt nach
+    const n = Math.floor(0.9 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('hp', 1800)(rauschen(n, 700)), huelle(n, 0, 0.0004, 0.02)), 0.9); dazu(o, mal(ton(n, 210, 60, 0.05), huelle(n, 0, 0.001, 0.09)), 0.9); dazu(o, mal(biquad('bp', 3200, 1.2)(rauschen(n, 701)), huelle(n, 0.01, 0.01, 0.12)), 0.4);
+    dazu(o, teiltoene(n, 0.01, [1318, 1975, 2637, 4186], [0.3, 0.24, 0.16, 0.08], [0.24, 0.2, 0.14, 0.07])); return weichEnde(normal(o, 0.8), 80);
+  },
+  trugAn() { // Bild baut sich auf: flatternde Quinte
+    const n = Math.floor(0.7 * SR), o = new Float32Array(n), a = teiltoene(n, 0, [523, 784, 1568], [0.3, 0.26, 0.12], [0.4, 0.3, 0.14]); for (let i = 0; i < n; i++) { const t = i / SR; o[i] = a[i] * (0.55 + 0.45 * Math.sign(Math.sin(2 * Math.PI * (18 + t * 60) * t))); }
+    dazu(o, mal(biquad('bp', 2400, 1.5)(rauschen(n, 710)), huelle(n, 0, 0.12, 0.08)), 0.3); return weichEnde(normal(biquad('lp', 6000)(o), 0.55), 60);
+  },
+  trugAus() { const n = Math.floor(0.5 * SR), o = new Float32Array(n); dazu(o, mal(ton(n, 1250, 180, 0.13, 'dreieck'), huelle(n, 0, 0.002, 0.12)), 0.4); dazu(o, REGEN(n, 720, 16, 0.3, 3000, 5000, 0.35)); return weichEnde(normal(o, 0.5)); },
+  schrankeAn() { const n = Math.floor(0.55 * SR), o = new Float32Array(n); dazu(o, mal(biquad('bp', 1100, 1.4)(rauschen(n, 730)), huelle(n, 0, 0.0005, 0.02)), 0.9); dazu(o, teiltoene(n, 0.004, [390, 1210], [0.05, 0.03], [0.4, 0.2])); dazu(o, teiltoene(n, 0.16, [988, 1976], [0.16, 0.08], [0.35, 0.12])); return weichEnde(normal(o, 0.6)); },
+  schrankeAlarm() { const n = Math.floor(0.5 * SR), o = new Float32Array(n); for (const [t, f] of [[0, 1319], [0.1, 988], [0.2, 1319]]) dazu(o, teiltoene(n, t, [f, f * 2], [0.07, 0.03], [0.5, 0.15])); return weichEnde(normal(o, 0.55)); },
+  linse() { // Glas dreht sich ins Licht: tiefer Zug, dann ein klarer Akkord
+    const n = Math.floor(1.6 * SR), o = new Float32Array(n); dazu(o, mal(ton(n, 48, 150, 0.4), huelle(n, 0, 0.35, 0.16)), 0.8); dazu(o, mal(biquad('bp', 1500, 0.9)(rauschen(n, 740)), huelle(n, 0, 0.36, 0.07)), 0.35);
+    dazu(o, teiltoene(n, 0.36, [440, 659, 988, 1760], [0.55, 0.5, 0.4, 0.2], [0.35, 0.3, 0.24, 0.1])); return weichEnde(normal(o, 0.75), 200);
+  },
   kernAn() { // Klauen greifen in den Beton, dann läuft der Zünder an
     const n = Math.floor(1.3 * SR), o = new Float32Array(n);
     for (const t of [0, 0.09, 0.17]) { dazu(o, mal(biquad('bp', 900, 1.5)(rauschen(n, 600 + t * 100)), huelle(n, t, 0.0005, 0.03)), 0.9); dazu(o, teiltoene(n, t, [420, 1130, 2210], [0.08, 0.05, 0.03], [0.3, 0.2, 0.1])); }
@@ -411,7 +428,7 @@ function hallPuffer(ctx, daten) {
 }
 const VARIANTEN = { schuss: 4, schussDorn: 3, schussSenk: 2, schussStill: 3, schussBot: 3, huelse: 4, einschlagBeton: 4, einschlagMetall: 4, einschlagHolz: 3, schritt: 6, schussFlinte: 3, schildTreffer: 3, stampfen: 2 };
 
-const VERDECKBAR = new Set(['schussBot', 'schuss', 'schritt', 'magRein', 'explosion', 'bruch', 'einrasten', 'kernPiep', 'leer', 'schussFlinte', 'schussSenk', 'schussDorn', 'stampfen', 'mgAnlauf', 'mgAus', 'flinteAn', 'schildAuf', 'nadelZiel']);
+const VERDECKBAR = new Set(['schussBot', 'schuss', 'schritt', 'magRein', 'explosion', 'bruch', 'einrasten', 'kernPiep', 'leer', 'schussFlinte', 'schussSenk', 'schussDorn', 'stampfen', 'mgAnlauf', 'mgAus', 'flinteAn', 'schildAuf', 'nadelZiel', 'trugAn', 'trugAus', 'blendeLaden']);
 
 export class Ton {
   constructor() { this.ctx = null; this.puffer = {}; this.schussStimmen = []; this.bereit = false; this.verdeckt = null; }
