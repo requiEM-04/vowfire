@@ -1,29 +1,20 @@
 // Rebar, Kampfingenieurin: C Schnellbeton, Q Ankerbolzen, E Klopfprobe, X Abriss (Ulti)
 import * as THREE from 'three';
-import { tasteFrisch } from './eingabe.js?v=0.6.0';
-import { klonen, freigeben } from './modelle.js?v=0.6.0';
-import { lichtMaterial } from './material.js?v=0.6.0';
+import { Held } from './held.js?v=0.8.0';
+import { klonen } from './modelle.js?v=0.8.0';
+import { lichtMaterial } from './material.js?v=0.8.0';
 
 export const REBAR = {
-  beton: { ladungen: 2, nachladen: 20, breite: 2.4, hoehe: 1.1, tiefe: 0.5, hp: 600, dauer: 25, wurf: 13 },
-  anker: { weite: 18, abkling: 14, zug: 0.35 },
-  klopf: { weite: 25, abkling: 30, dauer: 3, ausholen: 0.5 },
-  abriss: { punkte: 7, zuender: 1.5, radius: 5, schaden: 80, taub: 3, weite: 3.5 },
+  beton: { breite: 2.4, hoehe: 1.1, tiefe: 0.5, hp: 600, dauer: 25, wurf: 13 },
+  anker: { weite: 18, zug: 0.35 },
+  klopf: { weite: 25, dauer: 3, ausholen: 0.5 },
+  abriss: { zuender: 1.5, radius: 5, schaden: 80, taub: 3, weite: 3.5 },
 };
 
-export class Rebar {
+export class Rebar extends Held {
   constructor(spiel) {
-    this.spiel = spiel;
-    this.betonLadungen = 2; this.betonUhr = 0;
-    this.ankerUhr = 0; this.klopfUhr = 0; this.ulti = 0;
-    this.wuerfe = []; this.bloecke = []; this.ladung = null; this.klopfen = null;
-    this.werkzeug = null; this.werkzeugZeit = 0; this.werkzeugDauer = 0;
-    // Werkzeuge in der Waffen-Ebene
-    const vm = spiel.waffe.szene;
-    this.werkzeuge = {};
-    for (const n of ['kartusche', 'bolzengeraet', 'hammer', 'sprengladung']) {
-      const g = new THREE.Group(); const m = klonen(n, spiel.waffe.probe); g.add(m); g.visible = false; vm.add(g); this.werkzeuge[n] = g;
-    }
+    super(spiel, 'rebar', ['kartusche', 'bolzengeraet', 'hammer', 'sprengladung']);
+    this.bloecke = []; this.ladung = null; this.klopfen = null;
     // Seil + Bolzen in der Welt
     this.seil = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 6).translate(0, 0.5, 0).rotateX(Math.PI / 2), lichtMaterial(new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.8, roughness: 0.35 }), 'probe'));
     this.seil.visible = false; spiel.szene.add(this.seil);
@@ -35,81 +26,24 @@ export class Rebar {
   neuerBeton() { const t = this.spiel.welt.tex; return lichtMaterial(new THREE.MeshStandardMaterial({ map: t.estrich, normalMap: t.estrich_n, color: 0xffffff, roughness: 1, normalScale: new THREE.Vector2(1.6, 1.6) }), 'probe', { gepackt: true }); }
 
   neu() {
-    for (const b of this.bloecke) this.blockWeg(b, true);
-    for (const w of this.wuerfe) this.weg(w.m);
+    for (const b of this.bloecke) this.blockWeg(b, true); this.bloecke = [];
     if (this.ladung) { this.weg(this.ladung.m); this.ladung = null; }
-    this.bloecke = []; this.wuerfe = [];
-    this.betonLadungen = REBAR.beton.ladungen; this.betonUhr = 0; this.ankerUhr = 0; this.klopfUhr = 0;
-    this.klopfen = null; this.werkzeug = null; this.seil.visible = this.bolzen.visible = false;
-    for (const g of Object.values(this.werkzeuge)) g.visible = false;
+    this.klopfen = null; this.seil.visible = this.bolzen.visible = false;
+    super.neu();
   }
 
-  weg(m) { this.spiel.szene.remove(m); freigeben(m); }
-  licht(probe, p, weich = 1) { const w = this.spiel.welt.proben; if (w) w.setzen(probe, p.x, p.y + 0.2, p.z, weich); }
-
-  aktiv() { return !!this.werkzeug && this.werkzeugZeit < this.werkzeugDauer; }
-
-  werkzeugZeigen(n, dauer) {
-    for (const [k, g] of Object.entries(this.werkzeuge)) g.visible = k === n;
-    this.werkzeug = n; this.werkzeugZeit = 0; this.werkzeugDauer = dauer;
-  }
+  benutzen(k) { if (k === 'faehC') this.betonWerfen(); else if (k === 'faehQ') this.ankerSchiessen(); else if (k === 'faehE') this.klopfStart(); else this.abrissSetzen(); }
 
   tick(dt) {
-    const sp = this.spiel, test = sp.test;
-    // Abklingen
-    if (this.betonLadungen < REBAR.beton.ladungen) { this.betonUhr += dt * (test.keinAbkling ? 50 : 1); if (this.betonUhr >= REBAR.beton.nachladen) { this.betonUhr = 0; this.betonLadungen++; } }
-    this.ankerUhr = Math.max(0, this.ankerUhr - dt * (test.keinAbkling ? 50 : 1));
-    this.klopfUhr = Math.max(0, this.klopfUhr - dt * (test.keinAbkling ? 50 : 1));
-    if (test.ultiVoll) this.ulti = REBAR.abriss.punkte;
-    const frei = !sp.spieler.tot && !this.aktiv() && !sp.spieler.zugAktiv;
-
-    if (frei && tasteFrisch('beton')) this.betonWerfen();
-    if (frei && tasteFrisch('anker')) this.ankerSchiessen();
-    if (frei && tasteFrisch('klopf')) this.klopfStart();
-    if (frei && tasteFrisch('abriss')) this.abrissSetzen();
-
-    if (this.werkzeug) { this.werkzeugZeit += dt; if (this.werkzeugZeit >= this.werkzeugDauer) { this.werkzeuge[this.werkzeug].visible = false; this.werkzeug = null; sp.waffe.ziehenStart(); sp.waffe.zeit = sp.waffe.w.ziehen * 0.55; } }
-
-    this.wuerfeTick(dt); this.bloeckeTick(dt); this.klopfTick(dt); this.ladungTick(dt);
+    super.tick(dt); this.bloeckeTick(dt); this.klopfTick(dt); this.ladungTick(dt);
     if (this.seilZeit > 0) { this.seilZeit -= dt; if (this.seilZeit <= 0) { this.seil.visible = false; this.bolzen.visible = false; } }
   }
 
   // ---------- C: Schnellbeton ----------
   betonWerfen() {
-    if (this.betonLadungen <= 0) { this.spiel.hud.meldung('Schnellbeton lädt nach'); return; }
-    this.betonLadungen--;
-    const sp = this.spiel, dir = sp.blickRichtung();
+    if (!this.nehmen('faehC')) return;
     this.werkzeugZeigen('kartusche', 0.45);
-    const m = klonen('kartusche'); sp.szene.add(m);
-    const p = sp.augePos().clone().addScaledVector(dir, 0.5).add(new THREE.Vector3(0, -0.15, 0));
-    const v = dir.clone().multiplyScalar(REBAR.beton.wurf).add(new THREE.Vector3(0, 2.2, 0)).add(sp.spieler.vel.clone().multiplyScalar(0.5));
-    this.wuerfe.push({ m, p, v, alt: p.clone(), t: 0, ri: dir.clone() });
-    sp.ton.spielen('wurf', { laut: 0.7 });
-  }
-
-  wuerfeTick(dt) {
-    const sp = this.spiel;
-    for (let i = this.wuerfe.length - 1; i >= 0; i--) {
-      const w = this.wuerfe[i]; w.t += dt;
-      w.alt.copy(w.p); w.v.y -= 12 * dt; w.p.addScaledVector(w.v, dt);
-      const d = new THREE.Vector3().subVectors(w.p, w.alt); const L = d.length();
-      w.m.position.copy(w.p); this.licht(w.m.userData.probe, w.p); w.m.rotation.x += dt * 9; w.m.rotation.z += dt * 4;
-      if (L < 1e-6) continue; d.divideScalar(L);
-      const h = sp.welt.strahl(w.alt, d, L + 0.05);
-      if (h || w.t > 4) {
-        if (h && h.normale[1] > 0.6) {
-          const punkt = w.alt.clone().addScaledVector(d, h.t);
-          this.blockSetzen(punkt, w.ri);
-          this.weg(w.m); this.wuerfe.splice(i, 1);
-        } else if (h) {
-          // abprallen
-          const n = new THREE.Vector3(...h.normale);
-          w.p.copy(w.alt).addScaledVector(d, Math.max(0, h.t - 0.05));
-          w.v.reflect(n).multiplyScalar(0.4);
-          sp.ton.spielen('einschlagMetall', { pos: w.p, laut: 0.3 });
-        } else { this.weg(w.m); this.wuerfe.splice(i, 1); this.betonLadungen = Math.min(REBAR.beton.ladungen, this.betonLadungen + 1); sp.hud.meldung('Kartusche weg · Ladung zurück'); }
-      }
-    }
+    this.werfen('kartusche', 'faehC', REBAR.beton.wurf, (p, ri) => this.blockSetzen(p, ri));
   }
 
   blockSetzen(punkt, ri) {
@@ -176,14 +110,13 @@ export class Rebar {
   // ---------- Q: Ankerbolzen ----------
   ankerSchiessen() {
     const sp = this.spiel, A = REBAR.anker;
-    if (this.ankerUhr > 0) { this.spiel.hud.meldung('Ankerbolzen lädt nach'); return; }
     const o = sp.augePos().clone(), d = sp.blickRichtung();
     const h = sp.welt.strahl(o, d, A.weite);
     if (!h) { sp.ton.spielen('leer'); sp.hud.meldung('Zu weit – kein Halt in 18 m'); return; }
+    if (!this.nehmen('faehQ')) return;
     const punkt = o.clone().addScaledVector(d, h.t), n = new THREE.Vector3(...h.normale);
     const ziel = punkt.clone().addScaledVector(n, 0.55);
     if (n.y > 0.6) ziel.y = punkt.y; else if (n.y < -0.6) ziel.y = punkt.y - 1.9; else ziel.y = Math.max(punkt.y - 1.3, sp.welt.boden(ziel.x, ziel.z, 0.2, punkt.y) );
-    this.ankerUhr = A.abkling;
     const dist = ziel.distanceTo(sp.spieler.pos);
     sp.spieler.zugAktiv = { ziel, tempo: Math.max(14, dist / A.zug), dauer: A.zug, t: 0 };
     sp.spieler.amBoden = false;
@@ -206,8 +139,7 @@ export class Rebar {
 
   // ---------- E: Klopfprobe ----------
   klopfStart() {
-    if (this.klopfUhr > 0) { this.spiel.hud.meldung('Klopfprobe lädt nach'); return; }
-    this.klopfUhr = REBAR.klopf.abkling;
+    if (!this.nehmen('faehE')) return;
     this.werkzeugZeigen('hammer', 0.85);
     this.klopfen = { t: 0, geschlagen: false };
   }
@@ -228,10 +160,10 @@ export class Rebar {
         if (b.tot || b.puppe) continue;
         if (b.pos.distanceTo(pos) > REBAR.klopf.weite) continue;
         if (Math.abs(b.pos.y - pos.y) > 0.6) continue; // nur dieselbe Ebene
-        b.xray = REBAR.klopf.dauer; n++;
+        b.xrayAn(REBAR.klopf.dauer, this.def.akzent); n++;
         b.hoeren(pos, 999, 'hammer'); // Gegenspiel: sie hören den Schlag
       }
-      sp.hud.xrayHinweis(n);
+      sp.hud.hinweis(`KLOPFPROBE · ${n === 0 ? 'NIEMAND' : n + ' GEGNER'} AUF DEINER EBENE`);
       this.klopfen = null;
     }
   }
@@ -239,8 +171,7 @@ export class Rebar {
   // ---------- X: Abriss ----------
   abrissSetzen() {
     const sp = this.spiel, A = REBAR.abriss;
-    if (this.ulti < A.punkte) { sp.hud.meldung(`Abriss braucht ${A.punkte} Punkte (${this.ulti}/${A.punkte})`); return; }
-    if (this.ladung) return;
+    if (this.ladung || !this.nehmen('faehX')) return;
     const o = sp.augePos().clone(), d = sp.blickRichtung();
     const h = sp.welt.strahl(o, d, A.weite);
     if (!h || !(h.c.bruch || h.c.zer)) { sp.hud.meldung('Abriss nur an Bruchwand (Rissmuster) oder Deckung'); return; }
@@ -293,33 +224,17 @@ export class Rebar {
     sp.welt.netzVerbinden();
   }
 
-  // Für das HUD
-  status() {
-    const B = REBAR;
-    return {
-      beton: { ladungen: this.betonLadungen, max: B.beton.ladungen, rest: this.betonLadungen < B.beton.ladungen ? B.beton.nachladen - this.betonUhr : 0, anteil: this.betonLadungen < B.beton.ladungen ? this.betonUhr / B.beton.nachladen : 1 },
-      anker: { rest: this.ankerUhr, anteil: 1 - this.ankerUhr / B.anker.abkling },
-      klopf: { rest: this.klopfUhr, anteil: 1 - this.klopfUhr / B.klopf.abkling },
-      abriss: { punkte: this.ulti, max: B.abriss.punkte },
-    };
-  }
+  bild(dt) { this.seilBild(); super.bild(dt); }
 
-  // Werkzeug in der Waffen-Ebene bewegen
-  bild(dt) {
-    this.seilBild();
-    if (!this.werkzeug) return;
-    const g = this.werkzeuge[this.werkzeug], k = Math.min(1, this.werkzeugZeit / this.werkzeugDauer);
-    const ein = Math.min(1, k * 5), aus = k > 0.8 ? (k - 0.8) / 0.2 : 0;
-    g.position.set(-0.12 + 0.02 * ein, -0.32 + 0.16 * ein - aus * 0.2, -0.42);
-    g.rotation.set(0, 0, 0);
-    if (this.werkzeug === 'kartusche') { g.rotation.set(-0.3 - k * 1.2, 0.2, 0); g.position.y += k * 0.08; g.position.z -= k * 0.15; }
-    if (this.werkzeug === 'bolzengeraet') { g.position.x = -0.06; g.rotation.set(0.05 + (k < 0.3 ? Math.sin(k / 0.3 * Math.PI) * 0.3 : 0), 0, 0); }
-    if (this.werkzeug === 'hammer') {
+  pose(n, g, k, ein, aus) {
+    if (n === 'kartusche') { g.rotation.set(-0.3 - k * 1.2, 0.2, 0); g.position.y += k * 0.08; g.position.z -= k * 0.15; }
+    if (n === 'bolzengeraet') { g.position.x = -0.06; g.rotation.set(0.05 + (k < 0.3 ? Math.sin(k / 0.3 * Math.PI) * 0.3 : 0), 0, 0); }
+    if (n === 'hammer') {
       const s = Math.min(1, this.werkzeugZeit / REBAR.klopf.ausholen);
       g.position.set(0.02, -0.2, -0.55); g.rotation.set(-1.2 + (s < 0.6 ? -0.6 * (s / 0.6) : -0.6 + 2.2 * ((s - 0.6) / 0.4)), 0.3, 0.2);
       g.position.y -= aus * 0.3;
     }
-    if (this.werkzeug === 'sprengladung') { g.position.set(0.0, -0.22 + (1 - ein) * -0.1, -0.4); g.rotation.set(0.2, 0, 0); }
+    if (n === 'sprengladung') { g.position.set(0.0, -0.22 + (1 - ein) * -0.1, -0.4); g.rotation.set(0.2, 0, 0); }
   }
 }
 

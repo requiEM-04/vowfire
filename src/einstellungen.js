@@ -1,6 +1,6 @@
 // Einstellungen: Werte, Speichern (localStorage "vowfire.einstellungen"), Standard
 const SCHLUESSEL = 'vowfire.einstellungen';
-const STAND_VERSION = 2;
+const STAND_VERSION = 3;
 
 const reduziert = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -15,13 +15,13 @@ export const STANDARD = {
   blitze: reduziert ? 'gedaempft' : 'voll',
   wackeln: reduziert ? 'halb' : 'voll',
   grafik: 'mittel',
-  schwierigkeit: 'mittel',
+  schwierigkeit: 'mittel', held: 'rebar', modus: 'raeumen',
   zahlen: true,
   fpsZeigen: false,
   tasten: {
     vor: 'KeyW', zurueck: 'KeyS', links: 'KeyA', rechts: 'KeyD',
     springen: 'Space', ducken: 'ControlLeft', leise: 'ShiftLeft',
-    nachladen: 'KeyR', beton: 'KeyC', anker: 'KeyQ', klopf: 'KeyE', abriss: 'KeyX',
+    nachladen: 'KeyR', faehC: 'KeyC', faehQ: 'KeyQ', faehE: 'KeyE', faehX: 'KeyX', nutzen: 'KeyF',
   },
 };
 
@@ -34,6 +34,7 @@ export function laden() {
     const s = JSON.parse(localStorage.getItem(SCHLUESSEL) || 'null');
     if (s && typeof s === 'object') {
       if ((s.version || 1) < 2 && s.empfindlichkeit === 0.35) delete s.empfindlichkeit; // alter Standard -> neuer Standard
+      if ((s.version || 1) < 3 && s.tasten) for (const [alt, neu] of [['beton', 'faehC'], ['anker', 'faehQ'], ['klopf', 'faehE'], ['abriss', 'faehX']]) { if (s.tasten[alt]) s.tasten[neu] = s.tasten[alt]; delete s.tasten[alt]; } // seit v0.7 mehrere Helden
       for (const k of Object.keys(STANDARD)) {
         if (s[k] === undefined) continue;
         if (typeof STANDARD[k] === 'object') Object.assign(E[k], s[k]);
@@ -66,5 +67,5 @@ export function cmPro360(sens) {
 
 export const TASTEN_NAMEN = {
   vor: 'Vorwärts', zurueck: 'Rückwärts', links: 'Links', rechts: 'Rechts', springen: 'Springen', ducken: 'Ducken',
-  leise: 'Leise gehen', nachladen: 'Nachladen', beton: 'Schnellbeton (C)', anker: 'Ankerbolzen (Q)', klopf: 'Klopfprobe (E)', abriss: 'Abriss (X)',
+  leise: 'Leise gehen', nachladen: 'Nachladen', faehC: 'Fähigkeit 1 (C)', faehQ: 'Fähigkeit 2 (Q)', faehE: 'Fähigkeit 3 (E)', faehX: 'Ulti (X)', nutzen: 'Kern legen, entschärfen',
 };

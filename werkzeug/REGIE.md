@@ -20,3 +20,21 @@
 - **Schnellbeton:** quillt aus der Mitte, Blasen, Dampf, wird heller und hart.
 - **Klopfprobe:** Bodenwelle läuft als heller Ring, Staub springt hoch, Umrisse glühen an den Kanten.
 - **Abriss:** 1,5 s Piepen und Glimmen, weißer Kern, Feuerball, Steine fliegen, Staubwand bleibt 3 s stehen, Licht fällt durchs Loch.
+
+# Regie-Blatt: Hush (v0.7)
+
+**Der eine Moment:** Die Stimmgabel klingt, eine Welle aus Schall läuft durch den Rohbau, dann ist alles dumpf und still. Die Gegner stehen noch, hören aber nichts mehr.
+
+- **Farbe:** Mint `#3fe0c8` statt Orange, in HUD, Heldenkarte, Geräten und am Gewehr. Rot bleibt den Gegnern.
+- **Stillezone:** Luft wird weggezogen, weicher Schlag. Kuppel aus dünnen Schall-Linien, die zu Boden sinken. Drinnen bleibt von jedem Schuss nur die Mechanik.
+- **Echo-Köder:** klappt auf, bei jedem falschen Schuss zuckt das Gerät und ein kleiner Ring läuft los. Gegner schießen auf ihn, bis er Funken sprüht.
+- **Echolot:** drei weiche Pings, Ringe bis 30 m, wer Lärm macht, glüht in Mint. Wer steht, bleibt unsichtbar.
+- **Totenstille:** Ausholen, Schlag, Kugelwelle bis 25 m, dann 8 s gedämpfter Klang und dunkler Bildrand. Visiere betroffener Gegner glimmen nur noch.
+- **So nicht:** Kuppel, die Gegner verdeckt; Blitzlicht; mehr als eine Ladung Mint im Bild.
+
+## Modus Kern
+- **Gefühl:** Baustelle unter Zeitdruck. Das Gerät ist ein schweres, gelb-schwarzes Werkzeug, kein Spielzeug.
+- **Farbe:** Warngelb gehört nur dem Auftrag (Kern, Platzmarken, Fortschritt). Heldenfarbe bleibt für Fähigkeiten, Rot für Gegner.
+- **Zeit:** Ansage 2,5 s, danach frei. Pieps wird mit der Restzeit schneller, die letzten 10 s hört man im ganzen Bau.
+- **Ende:** Druckwelle in Gelb, ein einziger heller Moment (bei „Gedämpft“ ohne Blitz), dann Rundenstand.
+- **Lesbarkeit:** Platzmarken durch Wände, werden nah und beim Zielen blass. Nie über Munition oder Leben.

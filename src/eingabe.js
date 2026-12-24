@@ -1,5 +1,5 @@
 // Eingabe: Tasten nach e.code, Maus roh, Pointer Lock mit Rückfall, Browser-Kürzel
-import { E } from './einstellungen.js?v=0.6.0';
+import { E } from './einstellungen.js?v=0.8.0';
 
 export const ein = {
   gedrueckt: new Set(),

@@ -1,9 +1,11 @@
 // Menüs: Hauptmenü, Pause, Einstellungen, Steuerung, Rundenende, Testtafel
-import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.6.0';
-import { ein, fangen } from './eingabe.js?v=0.6.0';
-import { SYMBOLE, tastenName } from './hud.js?v=0.6.0';
-import { HAUER } from './waffen_daten.js?v=0.6.0';
-import * as konto from './konto.js?v=0.6.0';
+import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.8.0';
+import { ein, fangen } from './eingabe.js?v=0.8.0';
+import { SYMBOLE, tastenName } from './hud.js?v=0.8.0';
+import { HELDEN } from './held.js?v=0.8.0';
+import { KERN } from './auftrag.js?v=0.8.0';
+import { HAUER } from './waffen_daten.js?v=0.8.0';
+import * as konto from './konto.js?v=0.8.0';
 
 const $ = (id) => document.getElementById(id);
 const SCHIRME = ['menue', 'pause', 'einstellungen', 'steuerung', 'ende', 'konto'];
@@ -17,11 +19,13 @@ export class Menue {
     this.spiel = spiel; this.zurueckZu = 'menue'; this.reiter = 'maus'; document.querySelector('[data-reiter=maus]').innerHTML = '<span class="nur-maus">Maus & Sicht</span><span class="nur-touch">Touch & Sicht</span>';
     document.querySelectorAll('[data-akt]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); this.aktion(b.dataset.akt, b); }));
     $('schwierigkeit').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { E.schwierigkeit = b.dataset.w; speichern(); this.schwierigkeitZeigen(); }));
+    $('moduswahl').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { E.modus = b.dataset.w; speichern(); this.schwierigkeitZeigen(); }));
     this.schwierigkeitZeigen();
     document.querySelectorAll('.reiter button').forEach((b) => b.addEventListener('click', () => { this.reiter = b.dataset.reiter; this.einstBauen(); }));
     $('fang-hinweis').addEventListener('click', () => { $('fang-hinweis').classList.add('aus'); fangen(); });
     $('leinwand').addEventListener('click', () => { if (this.spiel.modus !== 'menue' && this.spiel.modus !== 'leistung' && !ein.gefangen && !this.spiel.ende && !SCHIRME.some((s) => this.offen(s))) fangen(); });
     addEventListener('keydown', (e) => { if (e.code === 'F2') { e.preventDefault(); this.testtafel(); } });
+    $('heldwahl').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { E.held = b.dataset.w; speichern(); this.heldBauen(); }));
     this.heldBauen();
     this.kontoStarten();
   }
@@ -30,11 +34,13 @@ export class Menue {
   zeigen(id) { document.body.classList.toggle('im-menue', this.spiel.modus === 'menue'); for (const s of SCHIRME) $(s).classList.toggle('aus', s !== id); if (id === 'menue') $('hud').classList.add('aus'); }
   alleZu() { for (const s of SCHIRME) $(s).classList.add('aus'); }
 
-  schwierigkeitZeigen() { $('schwierigkeit').querySelectorAll('button').forEach((b) => b.classList.toggle('an', b.dataset.w === E.schwierigkeit)); }
+  schwierigkeitZeigen() {
+    $('moduswahl').querySelectorAll('button').forEach((b) => b.classList.toggle('an', b.dataset.w === E.modus)); $('spiel-art').textContent = E.modus === 'kern' ? `Kern · ${KERN.gegner[E.schwierigkeit]} Gegner` : 'Räumen · 5 Gegner';
+    $('schwierigkeit').querySelectorAll('button').forEach((b) => b.classList.toggle('an', b.dataset.w === E.schwierigkeit)); }
 
   aktion(a) {
     const sp = this.spiel; sp.ton.starten();
-    if (a === 'spielen') sp.modusStart('raeumen');
+    if (a === 'spielen') sp.modusStart(E.modus);
     else if (a === 'stand') sp.modusStart('stand');
     else if (a === 'leistung') sp.leistung.start();
     else if (a === 'konto') { this.zurueckZu = 'menue'; this.zeigen('konto'); this.kontoZeigen(); }
@@ -43,7 +49,7 @@ export class Menue {
     else if (a === 'zurueck') { speichern(); this.zeigen(this.zurueckZu); }
     else if (a === 'weiter') sp.weiter();
     else if (a === 'neustart' && sp.modus === 'leistung') sp.leistung.start();
-    else if (a === 'neustart') sp.modusStart(sp.modus === 'menue' ? 'raeumen' : sp.modus);
+    else if (a === 'neustart') sp.modusStart(sp.modus === 'menue' ? E.modus : sp.modus);
     else if (a === 'menue') sp.zumMenue();
   }
 
@@ -198,7 +204,8 @@ export class Menue {
 
   // ---------- Fähigkeiten im Menü ----------
   heldBauen() {
-    $('faehigkeit-liste').innerHTML = [['beton', 'Schnellbeton', 'Kartusche schäumt zu hüfthoher Deckung auf. 2 Ladungen.'], ['anker', 'Ankerbolzen', 'Stahlseil an Wand oder Decke zieht dich hin.'], ['klopf', 'Klopfprobe', 'Zeigt Gegner auf deiner Ebene durch Wände. Sie hören dich.'], ['abriss', 'Abriss', 'Ulti. Sprengt Bruchwände und Deckung auf.']]
-      .map(([k, n, t]) => `<div><div class="symbol">${SYMBOLE[k]}</div><div><b>${ein.touch ? '' : `<kbd>${tastenName(E.tasten[k])}</kbd>`}${n}</b><i>${t}</i></div></div>`).join('');
+    const h = HELDEN[E.held] ? E.held : (E.held = 'rebar'), H = HELDEN[h]; $('held-name').textContent = H.name; $('held-rolle').textContent = H.rolle; document.body.classList.toggle('menue-hush', h === 'hush');
+    $('heldwahl').querySelectorAll('button').forEach((b) => { b.classList.toggle('an', b.dataset.w === h); b.setAttribute('aria-pressed', b.dataset.w === h); });
+    $('faehigkeit-liste').innerHTML = Object.entries(H.plaetze).map(([k, p]) => `<div><div class="symbol">${SYMBOLE[p.bild]}</div><div><b>${ein.touch ? '' : `<kbd>${tastenName(E.tasten[k])}</kbd>`}${p.name}</b><i>${p.text}</i></div></div>`).join('');
   }
 }

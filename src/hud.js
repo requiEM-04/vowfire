@@ -1,7 +1,8 @@
 // HUD: Fadenkreuz, Treffermarken, Richtungsbögen, Leben, Munition, Fähigkeiten, Meldungen, Schadenszahlen
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.6.0';
-import { ein } from './eingabe.js?v=0.6.0';
+import { E } from './einstellungen.js?v=0.8.0';
+import { HELDEN, ULTI_PUNKTE } from './held.js?v=0.8.0';
+import { ein } from './eingabe.js?v=0.8.0';
 
 const CACHE = {};
 const $ = (id) => CACHE[id] || (CACHE[id] = document.getElementById(id));
@@ -13,6 +14,10 @@ export const SYMBOLE = {
   anker: '<svg viewBox="0 0 32 32"><path d="M4 28L20 12" stroke="currentColor" stroke-width="2.4" stroke-dasharray="4 2"/><path d="M17 8l7 7 5-12z" fill="var(--akzent)"/><path d="M13 13l6 6" stroke="currentColor" stroke-width="3"/></svg>',
   klopf: '<svg viewBox="0 0 32 32"><path d="M9 3h16v8H9z" fill="currentColor"/><path d="M17 11v11" stroke="currentColor" stroke-width="3"/><path d="M8 29l4-4h10l4 4M2 29l5-8M30 29l-5-8" stroke="var(--akzent)" stroke-width="2.2" fill="none"/></svg>',
   abriss: '<svg viewBox="0 0 32 32"><path d="M5 13h22v14H5z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M9 13v14M23 13v14" stroke="currentColor" stroke-width="2.4"/><path d="M13 18h6v5h-6zM16 10l-3-3 5-1-1-4 5 4" fill="var(--akzent)"/></svg>',
+  zone: '<svg viewBox="0 0 32 32"><path d="M4 26a12 13 0 0 1 24 0" fill="none" stroke="var(--akzent)" stroke-width="2.4"/><path d="M2 27h28" stroke="currentColor" stroke-width="2.4"/><path d="M12 25v-5M16 25v-9M20 25v-5" stroke="currentColor" stroke-width="2.6"/></svg>',
+  koeder: '<svg viewBox="0 0 32 32"><path d="M9 11h5l6-5v16l-6-5H9z" fill="currentColor"/><path d="M13 19l-5 9M15 19v10M17 20l4 8" stroke="currentColor" stroke-width="2"/><path d="M23 10l3 4-3 4M27 7l4 7-4 7" fill="none" stroke="var(--akzent)" stroke-width="2.2"/></svg>',
+  lot: '<svg viewBox="0 0 32 32"><path d="M6 18a14 14 0 0 1 20 0M10 22a8.5 8.5 0 0 1 12 0" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M2 14a20 20 0 0 1 28 0" fill="none" stroke="var(--akzent)" stroke-width="2.4"/><path d="M14 25h4v4h-4z" fill="var(--akzent)"/></svg>',
+  stille: '<svg viewBox="0 0 32 32"><path d="M10 3v10l6 6 6-6V3" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="bevel"/><path d="M16 19v11" stroke="currentColor" stroke-width="3.6"/><path d="M3 6l4 4M3 14l4-1M29 6l-4 4M29 14l-4-1" stroke="var(--akzent)" stroke-width="2.4"/></svg>',
 };
 const KOPF = '<svg viewBox="0 0 16 16"><path d="M3 5l3-3h4l3 3v6l-2 3H5l-2-3z" fill="currentColor"/><path d="M4 6.5h8v2H4z" fill="#101214"/></svg>';
 
@@ -25,18 +30,24 @@ export class Hud {
     this.kreuz = $('fadenkreuz'); this.kx = this.kreuz.getContext('2d');
     this.marke = $('treffermarke'); this.markeZeit = 0;
     this.boegen = []; this.zahlen = [];
-    const f = $('faehigkeiten'); f.innerHTML = '';
     this.slots = {};
-    for (const [k, name] of [['beton', 'Beton'], ['anker', 'Anker'], ['klopf', 'Klopfen'], ['abriss', 'Abriss']]) {
-      const d = document.createElement('div'); d.className = 'faeh' + (k === 'abriss' ? ' ulti' : ''); d.dataset.t = k; // am Handy zugleich der Knopf
-      d.innerHTML = `<div class="kachel"><div class="abkling"></div><div class="symbol">${SYMBOLE[k]}</div><div class="zeit"></div></div><div class="fuss"><span class="taste"></span><span class="name">${name}</span></div>` +
-        (k === 'beton' ? '<div class="ladungen"><i></i><i></i></div>' : '') + (k === 'abriss' ? '<div class="ladungen punkte">' + '<i></i>'.repeat(7) + '</div>' : '');
-      f.appendChild(d); this.slots[k] = d;
-    }
     $('muni-striche').innerHTML = '<i></i>'.repeat(sp0(spiel)); this.striche = [...$('muni-striche').children]; this.koepfe = []; this.spur = 100;
-    this.tastenZeigen(); this.kreuzZeichnen();
+    this.kreuzZeichnen();
   }
 
+  // Kacheln für die vier Fähigkeiten des Helden bauen; am Handy sind sie zugleich die Knöpfe
+  heldZeigen(id) {
+    const f = $('faehigkeiten'); f.innerHTML = ''; this.slots = {}; document.body.classList.toggle('held-hush', id === 'hush');
+    for (const [k, p] of Object.entries(HELDEN[id].plaetze)) {
+      const d = document.createElement('div'); d.className = 'faeh' + (k === 'faehX' ? ' ulti' : ''); d.dataset.t = k;
+      d.innerHTML = `<div class="kachel"><div class="abkling"></div><div class="symbol">${SYMBOLE[p.bild]}</div><div class="zeit"></div><div class="laeuft"></div></div><div class="fuss"><span class="taste"></span><span class="name">${p.kurz}</span></div>` +
+        (p.ladungen ? `<div class="ladungen">${'<i></i>'.repeat(p.ladungen)}</div>` : '') + (k === 'faehX' ? `<div class="ladungen punkte">${'<i></i>'.repeat(ULTI_PUNKTE)}</div>` : '');
+      f.appendChild(d); this.slots[k] = d;
+    }
+    this.tastenZeigen();
+  }
+
+  taste(akt) { return tastenName(E.tasten[akt]); }
   // Tasten so anzeigen, wie sie eingestellt sind
   tastenZeigen() { for (const [k, d] of Object.entries(this.slots)) d.querySelector('.taste').textContent = tastenName(E.tasten[k]); }
 
@@ -81,16 +92,13 @@ export class Hud {
     setTimeout(() => d.remove(), 3000);
   }
 
-  xrayHinweis(n) {
-    const el = $('xray-hinweis'); el.textContent = n === 1 ? 'KLOPFPROBE · 1 GEGNER AUF DEINER EBENE' : n > 0 ? `KLOPFPROBE · ${n} GEGNER AUF DEINER EBENE` : 'KLOPFPROBE · NIEMAND AUF DEINER EBENE';
-    el.style.opacity = 1; clearTimeout(this.xrayT); this.xrayT = setTimeout(() => { el.style.opacity = 0; }, 2200);
-  }
+  hinweis(t) { const el = $('xray-hinweis'); el.textContent = t; el.style.opacity = 1; clearTimeout(this.xrayT); this.xrayT = setTimeout(() => { el.style.opacity = 0; }, 2200); }
 
   bild(dt) {
     const sp = this.spiel, s = sp.spieler, w = sp.waffe;
     // Fadenkreuz (beim Zielen ausgeblendet, Rotpunkt übernimmt)
     const aus = w.streuung(s);
-    stil(this.kreuz, 'opacity', w.zielen > 0.6 || sp.rebar.aktiv() ? '0' : '1');
+    stil(this.kreuz, 'opacity', w.zielen > 0.6 || sp.faehigkeitAktiv() ? '0' : '1');
     const key = Math.round(aus * 4);
     if (key !== this.letzteAusbreitung) { this.letzteAusbreitung = key; this.kreuzZeichnen(Math.min(22, aus * 3.2)); }
     // Treffermarke
@@ -117,26 +125,19 @@ export class Hud {
     const laedt = w.zustand === 'nachladen'; text($('nachlade-hinweis'), laedt ? '' : w.mag === 0 && w.reserve === 0 ? 'KEINE MUNITION' : w.mag <= 5 ? ein.touch ? 'NACHLADEN' : `${tastenName(E.tasten.nachladen)} · NACHLADEN` : '');
     stil($('nachlade-balken'), 'opacity', laedt ? '1' : '0'); if (laedt) $('nachlade-balken').firstChild.style.transform = `scaleX(${Math.min(1, w.zeit / w.nachladeDauer).toFixed(3)})`;
     // Fähigkeiten
-    const st = sp.rebar.status();
-    this.slot('beton', st.beton.ladungen > 0, st.beton.ladungen > 0 ? 0 : 1 - st.beton.anteil, st.beton.ladungen > 0 ? '' : Math.ceil(st.beton.rest));
-    if (this._lad !== st.beton.ladungen) { this._lad = st.beton.ladungen; this.slots.beton.querySelectorAll('.ladungen i').forEach((el, i) => el.classList.toggle('leer', i >= st.beton.ladungen)); }
-    this.slot('anker', st.anker.rest <= 0, st.anker.rest > 0 ? 1 - st.anker.anteil : 0, st.anker.rest > 0 ? Math.ceil(st.anker.rest) : '');
-    this.slot('klopf', st.klopf.rest <= 0, st.klopf.rest > 0 ? 1 - st.klopf.anteil : 0, st.klopf.rest > 0 ? Math.ceil(st.klopf.rest) : '');
-    const voll = st.abriss.punkte >= st.abriss.max;
-    this.slot('abriss', voll, 0, '');
-    if (this._ulti !== st.abriss.punkte) { this._ulti = st.abriss.punkte; this.slots.abriss.querySelectorAll('.punkte i').forEach((el, i) => el.classList.toggle('voll', i < st.abriss.punkte)); }
+    for (const [k, a] of Object.entries(sp.held.status())) {
+      const d = this.slots[k]; if (d._b !== a.bereit) { d._b = a.bereit; d.classList.toggle('bereit', a.bereit); }
+      d._a ||= d.querySelector('.abkling'); d._z ||= d.querySelector('.zeit'); d._w ||= d.querySelector('.laeuft');
+      stil(d._a, 'transform', `scaleY(${a.abkling.toFixed(3)})`); text(d._z, a.rest > 0 ? Math.ceil(a.rest) : ''); stil(d._w, 'transform', `scaleX(${(a.laeuft || 0).toFixed(3)})`);
+      const n = a.punkte ?? a.ladungen; if (n !== undefined && d._n !== n) { d._n = n; const voll = a.punkte !== undefined; d.querySelectorAll('.ladungen i').forEach((el, i) => el.classList.toggle(voll ? 'voll' : 'leer', voll ? i < n : i >= n)); }
+    }
     // Runde
-    if (sp.modus === 'raeumen') {
-      const t = sp.rundenZeit; text($('runde-zeit'), `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`);
-      const g = $('runde-gegner'); if (this.koepfe.length !== sp.bots.length || g._nr !== sp.rundenNr) { g._nr = sp.rundenNr; g.innerHTML = sp.bots.map(() => `<i>${KOPF}</i>`).join(''); this.koepfe = [...g.children]; g._t = null; }
+    if (sp.modus === 'raeumen' || sp.modus === 'kern') {
+      const t = sp.rundenZeit; if (sp.modus === 'raeumen') text($('runde-zeit'), `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`);
+      const g = $('runde-gegner'); if (this.koepfe.length !== sp.bots.length || g._nr !== sp.rundenNr) { // neue Runde
+        g._nr = sp.rundenNr; g.innerHTML = sp.bots.map(() => `<i>${KOPF}</i>`).join(''); this.koepfe = [...g.children]; g._t = null; }
       sp.bots.forEach((b, i) => { const k = this.koepfe[i]; if (k._tot !== b.tot) { k._tot = b.tot; k.classList.toggle('tot', b.tot); } });
     } else { text($('runde-zeit'), sp.modus === 'leistung' ? 'LEISTUNGSTEST ' + Math.max(0, Math.ceil(26 - (sp.leistung.t || 0))) + ' s' : 'SCHIESSSTAND'); text($('runde-gegner'), ''); this.koepfe = []; }
-  }
-
-  slot(k, bereit, abkling, zeit) {
-    const d = this.slots[k]; if (d._b !== bereit) { d._b = bereit; d.classList.toggle('bereit', bereit); }
-    d._a ||= d.querySelector('.abkling'); d._z ||= d.querySelector('.zeit');
-    stil(d._a, 'transform', `scaleY(${abkling.toFixed(3)})`); text(d._z, zeit);
   }
 
   leeren() {

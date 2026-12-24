@@ -1,6 +1,6 @@
 // Spieler: Kapsel-Bewegung (eigene Kollision gegen Kartenblöcke), Augenhöhe, Schritte
 import * as THREE from 'three';
-import { ein, taste, tasteFrisch } from './eingabe.js?v=0.6.0';
+import { ein, taste, tasteFrisch } from './eingabe.js?v=0.8.0';
 
 export const SP = {
   radius: 0.35, hoehe: 1.8, hoeheGeduckt: 1.3,
@@ -27,7 +27,7 @@ export class Spieler {
   setzen(x, z, gier) {
     const y = this.welt.boden(x, z, SP.radius, this.welt.karte.decke - 1);
     this.pos.set(x, y, z); this.vorher.copy(this.pos); this.vel.set(0, 0, 0);
-    this.gier = gier; this.nick = 0; this.leben = 100; this.tot = false; this.duck = 0; this.zugAktiv = null;
+    this.gier = gier; this.nick = 0; this.leben = 100; this.tot = false; this.duck = 0; this.zugAktiv = null; this.gesperrt = null;
   }
 
   get augeHoehe() { return SP.auge + (SP.augeGeduckt - SP.auge) * this.duck; }
@@ -36,7 +36,7 @@ export class Spieler {
     this.vorher.copy(this.pos);
     if (this.tot) return;
     const st = ein.stick, stick = Math.hypot(st.x, st.y); // Handy: weit drücken läuft, leicht drücken schleicht
-    const leise = taste('leise') || (stick > 0 && stick < 0.72), duckt = taste('ducken');
+    const leise = taste('leise') || (stick > 0 && stick < 0.72), duckt = taste('ducken') || this.gesperrt === 'arbeit';
     // Ducken (aufstehen nur, wenn Platz ist)
     const ziel = duckt ? 1 : 0;
     if (ziel < this.duck) {
@@ -49,6 +49,7 @@ export class Spieler {
     if (taste('vor')) fz -= 1; if (taste('zurueck')) fz += 1;
     if (taste('links')) fx -= 1; if (taste('rechts')) fx += 1;
     fx += st.x; fz += st.y;
+    if (this.gesperrt) fx = fz = 0;
     const l = Math.hypot(fx, fz); if (l > 0) { fx /= l; fz /= l; }
     const s = Math.sin(this.gier), c = Math.cos(this.gier);
     const wx = fx * c + fz * s, wz = -fx * s + fz * c;
@@ -60,7 +61,7 @@ export class Spieler {
 
     // kurz zu früh gedrückt oder schon über die Kante: der Sprung zählt trotzdem
     this.sprungWunsch = tasteFrisch('springen') ? 0.1 : Math.max(0, (this.sprungWunsch || 0) - dt); this.kante = this.amBoden ? 0.08 : Math.max(0, (this.kante || 0) - dt);
-    if (this.kante > 0 && this.sprungWunsch > 0 && this.duck < 0.5 && !this.zugAktiv) { this.vel.y = SP.sprung; this.amBoden = false; this.sprungWunsch = this.kante = 0; this.stoss = 0.5; spiel.ton.spielen('schritt', { pos: this.pos, laut: 0.6 }); }
+    if (this.kante > 0 && this.sprungWunsch > 0 && this.duck < 0.5 && !this.zugAktiv && !this.gesperrt) { this.vel.y = SP.sprung; this.amBoden = false; this.sprungWunsch = this.kante = 0; this.stoss = 0.5; spiel.ton.spielen('schritt', { pos: this.pos, laut: 0.6 }); }
     if (this.zugAktiv) {
       this.zugTick(dt, spiel);
     } else if (this.amBoden) {
@@ -116,7 +117,7 @@ export class Spieler {
       if (this.schrittWeg > takt) {
         this.schrittWeg = 0;
         const laut = this.tempoArt === 'laufen';
-        spiel.ton.spielen('schritt', { laut: laut ? 0.55 : 0.18 });
+        spiel.ton.spielen('schritt', { laut: (laut ? 0.55 : 0.18) * (spiel.held.schluckt(this.pos) ? 0.3 : 1) });
         if (laut) spiel.geraeusch(this.pos, 15, 'schritt');
       }
     }
@@ -133,7 +134,7 @@ export class Spieler {
       this.zugAktiv = null; this.amBoden = false;
       const v = this.vel.length(); if (v > 13) this.vel.multiplyScalar(13 / v);
       this.vel.y = Math.max(this.vel.y * 0.55, 2.5);
-      spiel.rebar && spiel.rebar.zugEnde();
+      spiel.held.zugEnde();
       return;
     }
     dir.divideScalar(L);

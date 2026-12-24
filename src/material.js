@@ -50,6 +50,10 @@ export function lichtMaterial(mat, modus, o = {}) {
     // Leuchten steckt im roten Kanal der Rauheits-Textur (siehe werkzeug/modelle.py)
     if (o.leuchten) f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * texture2D( roughnessMap, vRoughnessMapUv ).r * ${o.leuchten.toFixed(1)}${treffer ? ' * uLeucht' : ''};`);
     if (treffer) { kopf += 'uniform float uTreffer, uLeucht;\n'; f = f.replace('#include <opaque_fragment>', 'outgoingLight += vec3( 1.6, 0.75, 0.45 ) * uTreffer * ( 0.25 + 0.75 * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 1.5 ) );\n#include <opaque_fragment>'); }
+    if (o.akzent) { // orange Lackteile in der Heldenfarbe, alles andere bleibt
+      s.uniforms.uAkzent = o.akzent; kopf += 'uniform vec4 uAkzent;\n';
+      f = f.replace('#include <map_fragment>', '#include <map_fragment>\n float akz = uAkzent.w * smoothstep( 0.62, 0.8, ( diffuseColor.r - diffuseColor.g ) / ( diffuseColor.r + 1e-3 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, uAkzent.rgb * dot( diffuseColor.rgb, vec3( 0.9 ) ), akz );');
+    }
     if (probe) kopf += 'uniform vec3 uP0, uPx, uPy, uPz;\n';
     if (modus === 'karte') f = f.replace('#include <map_fragment>', '#include <map_fragment>\n vec4 lichtT = texture2D( lightMap, vLightMapUv ); diffuseColor.rgb *= lichtT.a;');
     if (o.gepackt) {
@@ -67,7 +71,7 @@ export function lichtMaterial(mat, modus, o = {}) {
     if (o.rand) f = f.replace('#include <opaque_fragment>', `outgoingLight += vec3( ${o.rand.join(',')} ) * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 );\n#include <opaque_fragment>`);
     s.vertexShader = v; s.fragmentShader = kopf + f;
   };
-  mat.customProgramCacheKey = () => `vw-${modus}-${o.gepackt ? 1 : 0}-${o.rand ? o.rand.join('_') : ''}-${o.leuchten || 0}-${treffer ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `vw-${modus}-${o.gepackt ? 1 : 0}-${o.rand ? o.rand.join('_') : ''}-${o.leuchten || 0}-${treffer ? 1 : 0}-${o.akzent ? 1 : 0}`;
   return mat;
 }
 

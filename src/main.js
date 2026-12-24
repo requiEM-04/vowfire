@@ -1,27 +1,30 @@
 // Vowfire – Hauptprogramm: Renderer, Schleife (fester Takt 1/120 s), Spielablauf
 import * as THREE from 'three';
-import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.6.0';
-import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.6.0';
-import { Welt } from './welt.js?v=0.6.0';
-import { ROHBAU, STAND } from './karte.js?v=0.6.0';
-import { Spieler, SP } from './spieler.js?v=0.6.0';
-import { Waffe } from './waffe.js?v=0.6.0';
-import { Effekte } from './effekte.js?v=0.6.0';
-import { Ton } from './ton.js?v=0.6.0';
-import { Bot } from './bots.js?v=0.6.0';
-import { Rebar } from './rebar.js?v=0.6.0';
-import { Hud } from './hud.js?v=0.6.0';
-import { modelleLaden, klonen, botBauen, gewehrBauen } from './modelle.js?v=0.6.0';
-import { Menue } from './menue.js?v=0.6.0';
-import * as konto from './konto.js?v=0.6.0';
-import { Leistung } from './leistung.js?v=0.6.0';
-import { LOOK } from './material.js?v=0.6.0';
-import { himmelBauen } from './himmel.js?v=0.6.0';
-import { SONNE } from './licht_werte.js?v=0.6.0';
-import { textur } from './laden.js?v=0.6.0';
-import { Touch } from './touch.js?v=0.6.0';
+import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.8.0';
+import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.8.0';
+import { Welt } from './welt.js?v=0.8.0';
+import { ROHBAU, STAND } from './karte.js?v=0.8.0';
+import { Spieler, SP } from './spieler.js?v=0.8.0';
+import { Waffe } from './waffe.js?v=0.8.0';
+import { Effekte } from './effekte.js?v=0.8.0';
+import { Ton } from './ton.js?v=0.8.0';
+import { Bot } from './bots.js?v=0.8.0';
+import { HELDEN } from './held.js?v=0.8.0';
+import { Rebar } from './rebar.js?v=0.8.0';
+import { Hush } from './hush.js?v=0.8.0';
+import { Hud } from './hud.js?v=0.8.0';
+import { modelleLaden, klonen, botBauen, gewehrBauen } from './modelle.js?v=0.8.0';
+import { Menue } from './menue.js?v=0.8.0';
+import * as konto from './konto.js?v=0.8.0';
+import { Auftrag } from './auftrag.js?v=0.8.0';
+import { Leistung } from './leistung.js?v=0.8.0';
+import { LOOK } from './material.js?v=0.8.0';
+import { himmelBauen } from './himmel.js?v=0.8.0';
+import { SONNE } from './licht_werte.js?v=0.8.0';
+import { textur } from './laden.js?v=0.8.0';
+import { Touch } from './touch.js?v=0.8.0';
 
-export const VERSION = 'v0.6.0';
+export const VERSION = 'v0.8.0';
 const TAKT = 1 / 120;
 const DEG = Math.PI / 180;
 const $ = (id) => document.getElementById(id);
@@ -65,9 +68,10 @@ class Spiel {
     this.spieler = new Spieler(this.welt);
     this.waffe = new Waffe(this);
     this.waffe.szene.environment = this.spiegel.rohbau;
-    this.rebar = new Rebar(this);
-    this.hud = new Hud(this);
-    this.menue = new Menue(this);
+    this.helden = { rebar: new Rebar(this), hush: new Hush(this) }; this.held = this.helden.rebar;
+    this.hud = new Hud(this); this.heldSetzen(E.held);
+    this.auftrag = new Auftrag(this); this.auftrag.aus();
+    this.ein = ein; this.menue = new Menue(this);
     this.leistung = new Leistung(this);
     addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.leistung.aktiv) this.leistung.abbrechen(); });
     eingabeStarten(canvas);
@@ -90,7 +94,7 @@ class Spiel {
     $('laden').classList.add('aus');
     window.__vw = this; this.ein = ein; this.festDt = 0; this.schritte = 0;
     if (PARAM.has('leistungstest')) { $('menue').classList.add('aus'); this.leistung.start(); }
-    else if (PARAM.has('ohnefang')) { ein.gefangen = true; this.modusStart(PARAM.get('modus') === 'stand' ? 'stand' : 'raeumen', true); }
+    else if (PARAM.has('ohnefang')) { ein.gefangen = true; this.modusStart(['stand', 'kern'].includes(PARAM.get('modus')) ? PARAM.get('modus') : 'raeumen', true); }
     this.letzte = performance.now(); this.rest = 0;
     requestAnimationFrame((t) => this.schleife(t));
   }
@@ -106,8 +110,8 @@ class Spiel {
     // zusätzliche Dinge vor die Kamera
     const extra = new THREE.Group();
     const bot = botBauen(), gewehr = gewehrBauen(); bot.wurzel.position.copy(p).add(new THREE.Vector3(0, -1.6, 0)); extra.add(bot.wurzel, gewehr.netz); gewehr.netz.position.copy(p);
-    for (const n of ['sprengladung', 'kartusche']) { const m = klonen(n); m.position.copy(p); extra.add(m); }
-    const block = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.rebar.betonMat); block.position.copy(p); block.castShadow = block.receiveShadow = true; extra.add(block);
+    for (const n of ['sprengladung', 'kartusche', 'daempfer', 'koeder', 'kern']) { const m = klonen(n); m.position.copy(p); extra.add(m); }
+    const block = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.helden.rebar.betonMat); block.position.copy(p); block.castShadow = block.receiveShadow = true; extra.add(block);
     const fleck = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.waffe.punkt.material); fleck.position.copy(p); extra.add(fleck); // derselbe Shader wie Bot-Schatten und Schilder
     sz.add(extra);
     // Effekte auslösen
@@ -118,7 +122,6 @@ class Spiel {
     // Versteckte Dinge kurz sichtbar und ohne Sichtfeld-Prüfung
     const vorher = [];
     for (const welt of [sz, this.waffe.szene]) welt.traverse((o) => { vorher.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
-    for (const b of this.rebar.bloecke || []) b.mesh.visible = true;
     r.compile(sz, k); r.compile(this.waffe.szene, this.waffe.kamera);
     for (let i = 0; i < 2; i++) {
       r.shadowMap.needsUpdate = true; r.clear(); r.render(sz, k); r.clearDepth(); r.render(this.waffe.szene, this.waffe.kamera);
@@ -171,22 +174,29 @@ class Spiel {
     this.ton.starten();
     this.modus = modus; this.rundenNr = (this.rundenNr || 0) + 1; this.ende = false; this.pausiert = false;
     const karte = modus === 'stand' ? STAND : ROHBAU;
-    this.welt.bauen(karte); this.lichtFuer(karte);
-    this.effekte.leeren(); this.hud.leeren();
-    for (const b of this.bots) b.entfernen();
-    this.bots = [];
-    if (modus === 'stand') for (const p of karte.puppen) this.bots.push(new Bot(this, { pos: p.pos, puppe: true, bahn: p.bahn, tempo: p.tempo }));
-    else for (const b of karte.bots) this.bots.push(new Bot(this, b));
-    this.spieler.setzen(karte.spieler.pos[0], karte.spieler.pos[1], karte.spieler.blick);
-    this.waffe.neu(); this.rebar.neu();
-    if (modus === 'raeumen') this.rebar.ulti = Math.min(7, this.rebar.ulti + 1);
+    const liste = modus === 'stand' ? karte.puppen.map((p) => ({ pos: p.pos, puppe: true, bahn: p.bahn, tempo: p.tempo })) : modus === 'kern' ? [] : karte.bots;
+    this.auftrag.aus(); this.feldNeu(karte, liste, ...karte.spieler.pos, karte.spieler.blick);
+    if (modus === 'raeumen') this.held.punkt();
     this.statistik = { schuesse: 0, treffer: 0, kopf: 0, kills: 0, erlitten: 0 };
     this.rundenZeit = 0; this.todUhr = 0; this.testBenutzt = false; this.gemeldet = false;
     $('tod').classList.add('aus'); $('ende').classList.add('aus');
     this.menue.alleZu(); $('hud').classList.remove('aus'); this.ton.raum(true);
     ein.aktiv = true; document.body.classList.add('im-spiel');
-    this.zonenAufbauen();
+    if (modus === 'kern') this.auftrag.start(karte); else this.zonenAufbauen();
     if (!ohneFang) { this.vollbild(); fangen(); this.touch.drehen(); }
+  }
+
+  // Karte, Bots und Spieler für eine frische Runde
+  feldNeu(karte, bots, x, z, blick) {
+    this.rundenNr++; this.welt.bauen(karte); this.lichtFuer(karte); this.effekte.leeren(); this.hud.leeren();
+    for (const b of this.bots) b.entfernen(); this.bots = bots.map((b) => new Bot(this, b));
+    this.spieler.setzen(x, z, blick); for (const h of Object.values(this.helden)) h.neu(); this.heldSetzen(this.modus === 'leistung' ? 'rebar' : E.held); this.waffe.neu();
+  }
+
+  endeZeigen() { loslassen(); this.menue.zeigen('ende'); }
+
+  heldSetzen(id) {
+    if (!HELDEN[id]) id = 'rebar'; this.held = this.helden[id]; const a = HELDEN[id].waffenAkzent; this.waffe.akzent.value.set(...(a || [0, 0, 0]), a ? 1 : 0); this.hud.heldZeigen(id);
   }
 
   // Android kann aus dem Tab heraus Vollbild und Querformat, das iPhone nur als App vom Home-Bildschirm
@@ -196,9 +206,9 @@ class Spiel {
   }
 
   zumMenue() {
-    document.body.classList.remove('im-spiel');
+    document.body.classList.remove('im-spiel', 'stille'); this.ton.stille(false);
     if (this.leistung.aktiv) this.leistung.aufraeumen();
-    this.modus = 'menue'; ein.aktiv = false; loslassen(); this.ton.raum(false);
+    this.auftrag.aus(); this.modus = 'menue'; ein.aktiv = false; loslassen(); this.ton.raum(false);
     $('hud').classList.add('aus'); $('tod').classList.add('aus');
     this.menue.zeigen('menue');
   }
@@ -217,6 +227,8 @@ class Spiel {
   }
 
   spielerTot() {
+    if (this.modus === 'kern') { this.ton.spielen('bruch', { laut: 0.6 }); $('tod-text').textContent = 'Nächste Runde in'; this.auftrag.spielerTot(); return; }
+    $('tod-text').textContent = 'Neustart in';
     this.rundeMelden(false);
     this.todUhr = 3; $('tod').classList.remove('aus');
     this.ton.spielen('bruch', { laut: 0.6 });
@@ -259,9 +271,9 @@ class Spiel {
     const g = this.spieler.gier + this.waffe.kick.gier, n = this.spieler.nick + this.waffe.kick.nick;
     return new THREE.Vector3(-Math.sin(g) * Math.cos(n), Math.sin(n), -Math.cos(g) * Math.cos(n));
   }
-  faehigkeitAktiv() { return this.rebar ? this.rebar.aktiv() : false; }
+  faehigkeitAktiv() { return this.held ? this.held.aktiv() || this.spieler.gesperrt === 'arbeit' : false; }
   kameraRuck(s) { this.ruck = Math.min(0.08, this.ruck + s * wackelFaktor()); }
-  geraeusch(pos, radius, art) { for (const b of this.bots) b.hoeren(pos, radius, art); }
+  geraeusch(pos, radius, art, koeder) { if (!koeder && this.held.schluckt(pos)) return; for (const b of this.bots) b.hoeren(pos, radius, art, koeder); }
 
   schussAuswerten(o, dir, w) {
     const welt = this.welt.strahl(o, dir, 200);
@@ -290,7 +302,7 @@ class Spiel {
     if (tot) {
       setTimeout(() => this.ton.spielen('kill', { laut: 0.75, streu: 0 }), 40);
       if (bot.puppe) { setTimeout(() => { if (this.bots.includes(bot)) bot.zuruecksetzen(); }, 2600); return; }
-      this.statistik.kills++; this.rebar.ulti = Math.min(7, this.rebar.ulti + 1);
+      this.statistik.kills++; this.held.punkt();
       this.hud.meldung(zone === 'kopf' ? 'Kopfschuss · Bot ausgeschaltet' : 'Bot ausgeschaltet');
       if (this.modus === 'raeumen' && this.bots.every((b) => b.tot)) { const nr = this.rundenNr; setTimeout(() => { if (this.rundenNr === nr && this.modus === 'raeumen' && !this.spieler.tot && !this.ende) this.rundeEnde(); }, 1400); }
     }
@@ -405,6 +417,7 @@ class Spiel {
   tick(dt) {
     this.zeit += dt;
     const s = this.spieler;
+    if (s.tot && this.modus === 'kern') { $('tod-zeit').textContent = Math.max(0, Math.ceil(this.auftrag.t)); this.auftrag.tick(dt); for (const b of this.bots) b.tick(dt); return; }
     if (s.tot) {
       this.todUhr -= dt; $('tod-zeit').textContent = Math.max(0, Math.ceil(this.todUhr));
       if (this.todUhr <= 0) this.modusStart(this.modus, true);
@@ -414,8 +427,10 @@ class Spiel {
     if (this.modus === 'leistung' && this.leistung.aktiv) this.leistung.tick(dt); else s.tick(dt, this);
     if (!this.leistung.aktiv && this.modus === 'leistung') return;
     this.waffe.tick(dt, s);
-    this.rebar.tick(dt);
+    this.held.tick(dt);
+    if (this.auftrag.an && this.auftrag.phase === 'vor') { this.auftrag.tick(dt); return; }
     for (const b of this.bots) b.tick(dt);
+    if (this.auftrag.an) this.auftrag.tick(dt);
   }
 
   bild(dt, ticks) {
@@ -440,8 +455,9 @@ class Spiel {
         this.waffe.bild(dt, s, ein.dx + ein.tx / GRAD_PRO_ZAEHLUNG, ein.dy + ein.ty / GRAD_PRO_ZAEHLUNG);
         for (const b of this.bots) b.bild(dt);
         this.welt.zeit.value += dt;
-        this.rebar.bild(dt);
+        this.held.bild(dt);
         this.hud.bild(dt);
+        if (this.auftrag.an) this.auftrag.bild(dt);
         this.zonenBild();
       }
       const vor = (this._vor ||= new THREE.Vector3()).set(0, 0, -1).applyQuaternion(k.quaternion);

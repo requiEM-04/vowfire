@@ -16,6 +16,7 @@ STOFF = {
     'orange': ('#e85a14', .48, .05, '#c9b8a6', .4, .6, .7, 0), 'messing': ('#c79a45', .3, 1, '#e6c98a', .2, 1, .4, 0), 'weiss': ('#cfccc4', .6, 0, '#cfccc4', .6, 0, 0, 0),
     'rot': ('#a8141c', .46, .1, '#b9a8a2', .36, .9, .75, 0), 'rot_d': ('#4e0c14', .55, .15, '#a39490', .4, .8, .7, 0), 'rahmen': ('#25282c', .45, .75, '#80858a', .3, 1, .8, 0), 'stoff': ('#26282b', .92, 0, '#37393c', .9, 0, .3, 0),
     'visier': ('#ffc27a', .25, 0, '#ffc27a', .25, 0, 0, 1), 'glut': ('#ff3a18', .3, 0, '#ff3a18', .3, 0, 0, 1), 'holz': ('#8d673c', .62, 0, '#b08a5a', .7, 0, .6, 0), 'gelb': ('#d99a12', .5, .05, '#b9b09a', .4, .6, .7, 0),
+    'mint': ('#2fae9e', .46, .05, '#a9bdb8', .4, .6, .7, 0), 'mint_glut': ('#58ffe2', .3, 0, '#58ffe2', .3, 0, 0, 1), 'schaum': ('#33383b', .97, 0, '#40464a', .95, 0, .25, 0), 'nacht': ('#2a3138', .5, .45, '#8e989e', .3, 1, .9, 0),
 }
 def reset(): bpy.ops.wm.read_factory_settings(use_empty=True)
 def material(n):
@@ -67,6 +68,14 @@ def schlauch(pts, r, stoff, n=8, teile=10):
     for p, q in zip(sp.points, pts): p.co = (*q, 1)
     sp.use_endpoint_u = True; sp.order_u = min(4, len(pts)); cu.resolution_u = teile; cu.bevel_depth = r; cu.bevel_resolution = max(1, n // 4 - 1); cu.use_fill_caps = True
     o = link(bpy.data.objects.new('s', cu)); aktiv(o); bpy.ops.object.convert(target='MESH'); return fertig(bpy.context.object, stoff)
+def dreh(pkt, stoff, n=36, fase=0, c=(0, 0, 0), achse='Y'):
+    """Drehkörper: Punkte (Radius, Lage auf der Achse)"""
+    v = [(r * math.cos(i / n * 2 * math.pi), t, r * math.sin(i / n * 2 * math.pi)) for r, t in pkt for i in range(n)]; f = [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(len(pkt) - 1) for i in range(n)]
+    if pkt[0] != pkt[-1]: f += [tuple(range(n)), tuple(range((len(pkt) - 1) * n, len(pkt) * n))]
+    else: v = v[:-n]; m = len(v); f = [tuple(q % m for q in x) for x in f]
+    o = netz('d', v, f)
+    if achse == 'Z': o.data.transform(Matrix.Rotation(math.radians(90), 4, 'X'))
+    o.data.transform(Matrix.Translation(c)); return fertig(o, stoff, fase, 1, 40)
 def rippstahl(pts, r, stoff='rost'):
     o = [schlauch(pts, r, stoff, 12, 12)]; me = o[0]; P = [Vector(p) for p in pts]
     for i in range(len(P) - 1):
@@ -309,5 +318,78 @@ def sprengladung():
     o += [schlauch([(-.038, .048, .02), (-.062, .062, .04), (-.074, .050, .034), (-.070, .036, .034)], .0028, 'rot', 6, 8), schlauch([(.038, .048, -.01), (.060, .064, -.03), (.074, .050, -.036), (.070, .036, -.034)], .0028, 'gelb', 6, 8)]
     K = zusammen(o, 'sprengladung'); backen([K], 'sprengladung', 512, .003); raus('sprengladung.glb')
 
-for f in (hauer, bot, kartusche, bolzengeraet, hammer, sprengladung):
+# ---------- Hush: Geräte der Schall-Spezialistin ----------
+def daempfer():
+    reset(); sechs = lambda r: [(r * math.cos(math.radians(60 * i + 30)), r * math.sin(math.radians(60 * i + 30))) for i in range(6)]
+    def platte(r, z0, z1, stoff, fase, k=1.0):
+        p = sechs(r); v = [(x, y, z0) for x, y in p] + [(x * k, y * k, z1) for x, y in p]; return fertig(netz('h', v, [tuple(range(6)), tuple(range(11, 5, -1))] + [(i, (i + 1) % 6, 6 + (i + 1) % 6, 6 + i) for i in range(6)]), stoff, fase, 3)
+    o = [platte(.088, .010, .040, 'nacht', .006), platte(.080, .040, .050, 'mint_glut', .001, .99), platte(.087, .050, .066, 'nacht', .005, .95), platte(.092, .020, .030, 'mint', .003)]
+    # Akustikschaum: Pyramiden in Reihen
+    for i in range(-3, 4):
+        for j in range(-3, 4):
+            x, y = i * .0205, j * .0205
+            if max(abs(y), abs(y) * .5 + abs(x) * .866) < .066: o.append(box((x, y, .0745), (.0198, .0198, .020), 'schaum', .0012, oben=(.18, .18), seg=1))
+    o += [rohr((0, 0, .06), (0, 0, .092), .0135, 'brueniert', n=20, fase=.002), rohr((0, 0, .092), (0, 0, .0945), .009, 'mint_glut', n=16)]
+    for i in range(3):
+        w = i / 3 * 6.283 + .52; c, d = math.cos(w), math.sin(w); g = math.degrees(w)
+        o += [box((c * .094, d * .094, .026), (.022, .030, .028), 'stahl', .003, rot=(0, 0, g)), box((c * .112, d * .112, .012), (.034, .020, .010), 'brueniert', .002, rot=(0, 16, g)), rohr((c * .126, d * .126, 0), (c * .126, d * .126, .010), .012, 'gummi', n=14)]
+    for i in range(3): w = i / 3 * 6.283 + 1.57; o += schraube((math.cos(w) * .0765, math.sin(w) * .0765, .066), (0, 0, 1), .0042)
+    K = zusammen(o, 'daempfer'); backen([K], 'daempfer', 512, .003); raus('daempfer.glb')
+def koeder():
+    reset(); z = .205
+    o = [quer([(-.030, z - .046), (.030, z - .046), (.046, z - .028), (.046, z + .030), (.030, z + .046), (-.030, z + .046), (-.046, z + .030), (-.046, z - .028)], -.038, .038, 'nacht', .005, 3)]
+    # zwei Hörner, vorn für Schüsse, hinten für Schritte
+    for s in (-1, 1):
+        o += [dreh([(.018, s * .036), (.022, s * .050), (.034, s * .066), (.057, s * .080), (.061, s * .080), (.061, s * .085), (.055, s * .085), (.030, s * .068), (.014, s * .050), (.010, s * .036)], 'schwarz', 32, 0, (0, 0, z)), dreh([(.0615, s * .078), (.0645, s * .078), (.0645, s * .087), (.0615, s * .087), (.0615, s * .078)], 'mint', 32, 0, (0, 0, z)), kugel((0, s * .052, z), .012, 'stahl')]
+        o += [box((s * .047, 0, z + .004), (.003, .044, .040), 'schwarz', .001)] + [box((s * .049, -.014 + i * .007, z + .004), (.0022, .0036, h), 'mint_glut', .0004, seg=1) for i, h in enumerate((.010, .022, .030, .018, .008))]
+    o += [rohr((.028, -.018, z + .044), (.031, -.024, z + .150), .0024, 'brueniert', n=8), kugel((.031, -.024, z + .152), .0055, 'mint_glut', n=12), box((-.006, .004, z + .049), (.040, .040, .008), 'mint', .002)]
+    o += [rohr((0, 0, z - .044), (0, 0, z - .076), .017, 'stahl', n=20, fase=.002), rohr((0, 0, z - .064), (0, 0, z - .088), .024, 'brueniert', n=20, fase=.003)]
+    for i in range(3):
+        w = i / 3 * 6.283 + .52; c, d = math.cos(w), math.sin(w); a, m, e = Vector((c * .018, d * .018, z - .076)), Vector((c * .062, d * .062, .066)), Vector((c * .104, d * .104, .008))
+        o += [rohr(a, m, .0075, 'nacht', n=12), rohr(m, e, .0050, 'stahl', n=12), rohr(m + (a - m) * .06, m - (a - m) * .10, .0098, 'mint', n=12), kugel(e, .0095, 'gummi', (1, 1, .8), 12)]
+    K = zusammen(o, 'koeder'); backen([K], 'koeder', 512, .003); raus('koeder.glb')
+def echolot():
+    reset(); Y = .055
+    # Parabolschale mit Streben und Empfänger im Brennpunkt
+    innen = [(.112 * i / 9, Y + .046 * (i / 9) ** 2) for i in range(1, 10)]; aussen = [(r + .0035, y - .0035) for r, y in innen[::-1]]
+    o = [dreh(innen + aussen + innen[:1], 'nacht', 48), dreh([(.1125, Y + .042), (.1185, Y + .042), (.1185, Y + .050), (.1125, Y + .050), (.1125, Y + .042)], 'mint', 48), rohr((0, Y - .008, 0), (0, Y + .004, 0), .020, 'brueniert', n=24, fase=.002)]
+    for i in range(1, 4): r = .028 * i + .012; o.append(dreh([(r, Y + .046 * (r / .112) ** 2 + .0002), (r + .0022, Y + .046 * (r / .112) ** 2 + .0002), (r + .0022, Y + .046 * (r / .112) ** 2 + .0020), (r, Y + .046 * (r / .112) ** 2 + .0020), (r, Y + .046 * (r / .112) ** 2 + .0002)], 'stahl', 40))
+    for i in range(3): w = i / 3 * 6.283 + 1.57; o.append(rohr((math.cos(w) * .100, Y + .040, math.sin(w) * .100), (math.cos(w) * .010, Y + .098, math.sin(w) * .010), .0024, 'stahl', n=8))
+    o += [rohr((0, Y + .080, 0), (0, Y + .112, 0), .0125, 'schaum', n=20, fase=.003), rohr((0, Y + .070, 0), (0, Y + .082, 0), .0135, 'mint', n=20)]
+    # Gehäuse, Griff, Bildschirm zum Spieler
+    o += [quer([(-.034, -.040), (.034, -.040), (.042, -.030), (.042, .034), (.034, .044), (-.034, .044), (-.042, .034), (-.042, -.030)], -.070, Y - .006, 'nacht', .005, 3, .8), profil([(-.050, -.036), (.004, -.036), (-.006, -.070), (-.022, -.142), (-.066, -.136), (-.058, -.080)], .032, 'gummi', .008, seg=3), box((0, .006, -.050), (.008, .010, .024), 'stahl', .002)]
+    o += [box((0, -.071, .003), (.070, .006, .062), 'schwarz', .003)] + [schlauch([(math.sin(w) * r, -.0752, -.020 + math.cos(w) * r) for w in [(-.75 + .25 * k) for k in range(7)]], .0011, 'mint_glut', 6, 4) for r in (.014, .026, .038)] + [rohr((.011, -.0752, .004), (.011, -.0765, .004), .0030, 'mint_glut', n=10), rohr((-.013, -.0752, .011), (-.013, -.0765, .011), .0024, 'mint_glut', n=10)]
+    for s in (-1, 1): o += [box((s * .042, -.018, .004), (.004, .060, .026), 'mint', .0015)] + schraube((s * .041, -.052, .018), (s, 0, 0), .004) + schraube((s * .041, -.052, -.018), (s, 0, 0), .004)
+    K = zusammen(o, 'echolot'); backen([K], 'echolot', 1024, .003); raus('echolot.glb')
+def stimmgabel():
+    reset(); g = .025; sk = [(-g, .290), (-g, .10), (-g * .92, .050), (-g * .55, .020), (0, .008), (g * .55, .020), (g * .92, .050), (g, .10), (g, .290)]
+    # U aus Vierkantstahl: Umriss versetzt und quer ausgezogen
+    P = [Vector((x, z)) for x, z in sk]; d = .0085; li, re = [], []
+    for i, p in enumerate(P): t = (P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]).normalized(); n = Vector((-t.y, t.x)); li.append(p + n * d); re.append(p - n * d)
+    o = [quer([(p.x, p.y) for p in li + re[::-1]], -.0095, .0095, 'stahl', .0022, 3)]
+    for s in (-1, 1): o += [quer([(s * g - .0135, .205), (s * g + .0135, .205), (s * g + .0135, .235), (s * g - .0135, .235)], -.0145, .0145, 'nacht', .003), quer([(s * g - .0142, .2165), (s * g + .0142, .2165), (s * g + .0142, .2235), (s * g - .0142, .2235)], -.0152, .0152, 'mint_glut', .0006)]
+    o += [rohr((0, 0, .012), (0, 0, -.030), .0105, 'stahl', n=20), rohr((0, 0, -.024), (0, 0, -.044), .0215, 'mint', n=28, fase=.003), rohr((0, 0, -.044), (0, 0, -.160), .0165, 'gummi', r2=.0185, n=24, fase=.002), rohr((0, 0, -.160), (0, 0, -.178), .0215, 'nacht', n=28, fase=.004), rohr((0, 0, -.178), (0, 0, -.1805), .012, 'mint_glut', n=20)]
+    for i in range(8): o.append(rohr((0, 0, -.054 - i * .0125), (0, 0, -.060 - i * .0125), .0192, 'schwarz', n=24, fase=.0015))
+    K = zusammen(o, 'stimmgabel'); backen([K], 'stimmgabel', 512, .003); raus('stimmgabel.glb')
+# ---------- Zündkern (Modus "Kern") ----------
+def kern():
+    reset(); acht = lambda r: [(r * math.cos(math.radians(45 * i + 22.5)), r * math.sin(math.radians(45 * i + 22.5))) for i in range(8)]
+    def platte(r, z0, z1, stoff, fase, k=1.0):
+        p = acht(r); v = [(x, y, z0) for x, y in p] + [(x * k, y * k, z1) for x, y in p]; return fertig(netz('h', v, [tuple(range(8)), tuple(range(15, 7, -1))] + [(i, (i + 1) % 8, 8 + (i + 1) % 8, 8 + i) for i in range(8)]), stoff, fase, 3)
+    o = [platte(.120, .030, .085, 'lack', .008, .92), platte(.106, .085, .098, 'gelb', .003), platte(.098, .098, .118, 'schwarz', .004, .9), platte(.098, .318, .338, 'schwarz', .004), platte(.108, .338, .350, 'gelb', .003), platte(.110, .350, .392, 'lack', .010, .78)]
+    # Glühender Kern hinter vier Streben
+    o += [rohr((0, 0, .112), (0, 0, .322), .052, 'visier', n=28), rohr((0, 0, .112), (0, 0, .322), .024, 'schwarz', n=16)] + [rohr((0, 0, .150 + i * .044), (0, 0, .158 + i * .044), .058, 'brueniert', n=28, fase=.0015) for i in range(4)]
+    for i in range(4):
+        w = math.radians(90 * i + 45); c, d = math.cos(w), math.sin(w); g = 90 * i + 45
+        o += [box((c * .080, d * .080, .218), (.022, .034, .226), 'lack', .005, rot=(0, 0, g), seg=3), box((c * .092, d * .092, .218), (.004, .018, .150), 'gelb', .001, rot=(0, 0, g))] + schraube((c * .0915, d * .0915, .312), (c, d, 0), .0052) + schraube((c * .0915, d * .0915, .124), (c, d, 0), .0052)
+        # Klauen greifen in den Boden
+        w = math.radians(90 * i); c, d = math.cos(w), math.sin(w); q = lambda r, z: (c * r, d * r, z)
+        o += [box(q(.118, .058), (.036, .044, .040), 'stahl', .004, rot=(0, 0, 90 * i)), rohr(q(.128, .062), q(.178, .072), .0125, 'brueniert', n=14, fase=.002), kugel(q(.178, .072), .0165, 'stahl', n=14), rohr(q(.178, .072), q(.196, .004), .0125, 'brueniert', r2=.004, n=14), box(q(.150, .082), (.034, .026, .010), 'gelb', .002, rot=(0, -12, 90 * i))]
+    # Anzeige, Griff, Kabel
+    o += [box((0, -.112, .216), (.076, .020, .070), 'schwarz', .004), box((0, -.1235, .230), (.058, .004, .028), 'visier', .001)] + [box((x, -.1235, .200), (.012, .005, .012), 'gelb' if x else 'glut', .001) for x in (-.02, 0, .02)]
+    o += [schlauch([(-.055, 0, .388), (-.058, 0, .436), (-.030, 0, .452), (.030, 0, .452), (.058, 0, .436), (.055, 0, .388)], .0088, 'gummi', 12, 14), rohr((-.030, 0, .4515), (.030, 0, .4515), .0125, 'gelb', n=16, fase=.002), rohr((0, 0, .388), (0, 0, .400), .020, 'stahl', n=20), rohr((0, 0, .400), (0, 0, .405), .012, 'glut', n=16)]
+    for s in (-1, 1): o.append(schlauch([(s * .036, -.110, .190), (s * .070, -.118, .165), (s * .078, -.095, .120), (s * .070, -.080, .092)], .0042, 'rot' if s < 0 else 'gummi', 8, 10))
+    K = zusammen(o, 'kern'); backen([K], 'kern', 1024, .004); raus('kern.glb')
+
+for f in (hauer, bot, kartusche, bolzengeraet, hammer, sprengladung, daempfer, koeder, echolot, stimmgabel, kern):
     if not NUR or f.__name__ in NUR: f()

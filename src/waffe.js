@@ -1,11 +1,11 @@
 // Waffe des Spielers: Schießen (Muster, Streuung), Nachladen, Ziehen, Waffe als eigene Bildebene
 import * as THREE from 'three';
-import { ein, tasteFrisch } from './eingabe.js?v=0.6.0';
-import { HAUER } from './waffen_daten.js?v=0.6.0';
-import { klonen, teil } from './modelle.js?v=0.6.0';
-import { wackelFaktor, blitzFaktor } from './einstellungen.js?v=0.6.0';
-import { Schwarm, BILD } from './schwarm.js?v=0.6.0';
-import { neueProbe } from './material.js?v=0.6.0';
+import { ein, tasteFrisch } from './eingabe.js?v=0.8.0';
+import { HAUER } from './waffen_daten.js?v=0.8.0';
+import { klonen, teil } from './modelle.js?v=0.8.0';
+import { wackelFaktor, blitzFaktor } from './einstellungen.js?v=0.8.0';
+import { Schwarm, BILD } from './schwarm.js?v=0.8.0';
+import { neueProbe } from './material.js?v=0.8.0';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion();
@@ -31,8 +31,9 @@ export class Waffe {
     this.kamera = new THREE.PerspectiveCamera(58, 1, 0.01, 10);
     // Licht: dieselben Proben wie die Welt, ins Kamera-System gedreht; dazu die Sonne, wenn der Spieler in ihr steht
     this.probe = neueProbe(); this.sonne = new THREE.DirectionalLight(0xffffff, 0); this.szene.add(this.sonne, this.sonne.target); this.sonnig = 0;
+    this.akzent = { value: new THREE.Vector4(0, 0, 0, 0) }; // färbt die orangen Teile in der Farbe des Helden
     this.halter = new THREE.Group(); this.szene.add(this.halter);
-    this.modell = klonen('hauer', this.probe); this.modell.traverse((o) => { if (o.isMesh && o.material.map) o.material.color.setScalar(1.9); }); this.halter.add(this.modell);
+    this.modell = klonen('hauer', this.probe, this.akzent); this.modell.traverse((o) => { if (o.isMesh && o.material.map) o.material.color.setScalar(1.9); }); this.halter.add(this.modell);
     this.magazinTeil = teil(this.modell, 'magazin'); this.magStart = this.magazinTeil.position.clone();
     this.verschluss = teil(this.modell, 'verschluss'); this.verschlussStart = this.verschluss.position.clone();
     this.muendung = teil(this.modell, 'muendung'); this.auswurf = teil(this.modell, 'auswurf');
@@ -80,7 +81,7 @@ export class Waffe {
     if (this.zustand === 'nachladen') this.nachladeTon();
 
     if (this.autoNachladen > 0) { this.autoNachladen -= dt; if (this.autoNachladen <= 0 && this.zustand === 'bereit' && this.mag === 0) this.nachladenStart(); }
-    if (spiel.faehigkeitAktiv()) return;
+    if (spiel.faehigkeitAktiv() || sp.gesperrt) return;
     if (tasteFrisch('nachladen') && this.zustand === 'bereit' && this.mag < this.w.magazin && (this.reserve > 0 || spiel.test.unendlich)) this.nachladenStart();
 
     if ((ein.maus[0] || ein.mausFrisch[0]) && this.zustand === 'bereit' && this.cooldown <= 0) {
@@ -149,7 +150,7 @@ export class Waffe {
     const hoch = V2.set(0, 1, 0).applyQuaternion(spiel.kamera.quaternion);
     spiel.effekte.huelse(aw, rechts.clone().multiplyScalar(2.2 + Math.random()).add(hoch.clone().multiplyScalar(1.6 + Math.random())).add(sp.vel));
     // Ton
-    spiel.ton.spielen('schuss', { laut: 0.95, hall: 0.55 });
+    if (spiel.held.schluckt(sp.pos)) spiel.ton.spielen('schussStill', { laut: 0.7, hall: 0.03 }); else spiel.ton.spielen('schuss', { laut: 0.95, hall: 0.55 });
     spiel.geraeusch(sp.pos, 40, 'schuss');
     spiel.statistik.schuesse++;
     if (this.mag === 0 && (this.reserve > 0 || spiel.test.unendlich)) this.autoNachladen = 0.22;
