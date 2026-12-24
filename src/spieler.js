@@ -1,6 +1,6 @@
 // Spieler: Kapsel-Bewegung (eigene Kollision gegen Kartenblöcke), Augenhöhe, Schritte
 import * as THREE from 'three';
-import { taste, tasteFrisch } from './eingabe.js?v=0.4.4';
+import { taste, tasteFrisch } from './eingabe.js?v=0.5.0';
 
 export const SP = {
   radius: 0.35, hoehe: 1.8, hoeheGeduckt: 1.3,
@@ -55,6 +55,9 @@ export class Spieler {
     if (this.zielt) tempo *= SP.zielen;
     this.tempoArt = this.duck > 0.5 ? 'geduckt' : leise ? 'leise' : 'laufen';
 
+    // kurz zu früh gedrückt oder schon über die Kante: der Sprung zählt trotzdem
+    this.sprungWunsch = tasteFrisch('springen') ? 0.1 : Math.max(0, (this.sprungWunsch || 0) - dt); this.kante = this.amBoden ? 0.08 : Math.max(0, (this.kante || 0) - dt);
+    if (this.kante > 0 && this.sprungWunsch > 0 && this.duck < 0.5 && !this.zugAktiv) { this.vel.y = SP.sprung; this.amBoden = false; this.sprungWunsch = this.kante = 0; this.stoss = 0.5; spiel.ton.spielen('schritt', { pos: this.pos, laut: 0.6 }); }
     if (this.zugAktiv) {
       this.zugTick(dt, spiel);
     } else if (this.amBoden) {
@@ -62,10 +65,6 @@ export class Spieler {
       const a = l > 0 ? SP.beschl : SP.brems;
       this.vel.x = naeher(this.vel.x, zx, a * dt);
       this.vel.z = naeher(this.vel.z, zz, a * dt);
-      if (tasteFrisch('springen') && this.duck < 0.5) {
-        this.vel.y = SP.sprung; this.amBoden = false;
-        spiel.ton.spielen('schritt', { pos: this.pos, laut: 0.6 });
-      }
     } else {
       // Luft: wenig Steuerung, Schwung bleibt
       const hv = Math.hypot(this.vel.x, this.vel.z);
@@ -97,7 +96,7 @@ export class Spieler {
     const g = this.welt.boden(this.pos.x, this.pos.z, SP.radius * 0.7, suche);
     const warAmBoden = this.amBoden;
     if (this.pos.y <= g) {
-      if (!warAmBoden && this.vel.y < -6) spiel.ton.spielen('landen', { pos: this.pos });
+      if (!warAmBoden && this.vel.y < -2.5) { this.stoss = Math.min(2.2, -this.vel.y * 0.24); this.landung = Math.min(1, -this.vel.y / 9); spiel.ton.spielen(this.vel.y < -6 ? 'landen' : 'schritt', { pos: this.pos, laut: this.vel.y < -6 ? 1 : 0.5 }); }
       if (warAmBoden && g - altY > 0.05) this.stufenVersatz -= (g - altY); // weiches Stufensteigen
       this.pos.y = g; this.vel.y = 0; this.amBoden = true;
     } else if (warAmBoden && this.vel.y <= 0 && altY - g < 0.5 && !this.zugAktiv) {

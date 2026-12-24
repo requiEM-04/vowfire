@@ -1,5 +1,5 @@
 // Töne: alles selbst per Code erzeugt (keine fremden Dateien). Schichten, Hall, Begrenzer.
-import { E } from './einstellungen.js?v=0.4.4';
+import { E } from './einstellungen.js?v=0.5.0';
 
 const SR = 44100;
 
@@ -40,6 +40,9 @@ function teiltoene(n, start, freqs, taus, gains) {
 function normal(a, spitze = 0.9) { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); if (m > 0) for (let i = 0; i < a.length; i++) a[i] *= spitze / m; return a; }
 function weichEnde(a, ms = 20) { const n = Math.floor(ms / 1000 * SR); for (let i = 0; i < n; i++) a[a.length - 1 - i] *= i / n; return a; }
 
+function saettigen(a, k) { for (let i = 0; i < a.length; i++) a[i] = Math.tanh(a[i] * k) / Math.tanh(k); return a; }
+const REGEN = (n, seed, anzahl, dauer, f0, f1, g) => { const o = new Float32Array(n), r = rng(seed); for (let k = 0; k < anzahl; k++) { const t = Math.abs(r()) ** 1.3 * dauer; dazu(o, mal(biquad('bp', f0 + Math.abs(r()) * f1, 2.5)(rauschen(n, seed + 1 + k)), huelle(n, t, 0.0004, 0.004 + Math.abs(r()) * 0.008)), g * (1 - t / dauer * 0.7)); } return o; };
+
 // ---------- Rezepte ----------
 const REZEPTE = {
   schuss(v) {
@@ -50,8 +53,19 @@ const REZEPTE = {
     dazu(out, mal(biquad('lp', 380)(rauschen(n, s + 2)), huelle(n, 0, 0.0008, 0.035)), 1.6);           // Körper
     dazu(out, mal(biquad('bp', 2600, 3)(rauschen(n, s + 3)), huelle(n, 0.012, 0.0003, 0.004)), 0.35);  // Verschluss
     dazu(out, mal(biquad('bp', 1900, 4)(rauschen(n, s + 4)), huelle(n, 0.045, 0.0003, 0.006)), 0.22);
-    let o = biquad('pk', 140, 0.9, 5)(out); o = biquad('hp', 40)(o); o = biquad('lp', 10500)(o);
+    saettigen(out, 1.7);                                                                               // Druck verdichten
+    dazu(out, mal(biquad('bp', 620 + v * 40, 0.7)(rauschen(n, s + 5)), huelle(n, 0.010, 0.006, 0.075)), 0.42); // Raum antwortet
+    dazu(out, mal(biquad('lp', 240)(rauschen(n, s + 6)), huelle(n, 0.004, 0.004, 0.10)), 0.55);        // Nachdruck
+    let o = biquad('pk', 120, 0.9, 5)(out); o = biquad('hp', 38)(o); o = biquad('lp', 11500)(o);
     return weichEnde(normal(o, 0.95));
+  },
+  schussBot(v) { // tiefer und rauer, damit man eigene und fremde Schüsse unterscheidet
+    const n = Math.floor(0.5 * SR), out = new Float32Array(n), s = 300 + v * 19, p = 0.82 + v * 0.02;
+    dazu(out, mal(biquad('hp', 900)(rauschen(n, s)), huelle(n, 0, 0.0005, 0.010)), 1.0);
+    dazu(out, mal(ton(n, 135 * p, 44 * p, 0.06), huelle(n, 0, 0.001, 0.065)), 1.2);
+    dazu(out, mal(biquad('lp', 320)(rauschen(n, s + 2)), huelle(n, 0, 0.001, 0.05)), 1.7);
+    saettigen(out, 2.2); dazu(out, mal(biquad('bp', 480, 0.7)(rauschen(n, s + 5)), huelle(n, 0.012, 0.008, 0.10)), 0.5);
+    return weichEnde(normal(biquad('lp', 8000)(biquad('hp', 36)(out)), 0.95));
   },
   magRaus() {
     const n = Math.floor(0.3 * SR), o = new Float32Array(n);
@@ -95,6 +109,12 @@ const REZEPTE = {
     dazu(o, mal(biquad('bp', 950 + v * 80, 1.2)(rauschen(n, 40 + v)), huelle(n, 0, 0.0003, 0.012)), 1);
     dazu(o, mal(biquad('lp', 2200)(rauschen(n, 50 + v)), huelle(n, 0.005, 0.003, 0.05)), 0.4);
     dazu(o, mal(ton(n, 180, 90, 0.02), huelle(n, 0, 0.0005, 0.015)), 0.35);
+    dazu(o, REGEN(n, 700 + v * 31, 7, 0.22, 1800, 3200, 0.16)); // Krümel rieseln
+    return weichEnde(normal(o, 0.5));
+  },
+  einschlagHolz(v) {
+    const n = Math.floor(0.25 * SR), o = new Float32Array(n);
+    dazu(o, teiltoene(n, 0, [310 + v * 25, 545, 830], [0.045, 0.03, 0.018], [0.7, 0.4, 0.25])); dazu(o, mal(biquad('bp', 1600, 1)(rauschen(n, 64 + v)), huelle(n, 0, 0.0003, 0.009)), 0.8); dazu(o, REGEN(n, 66 + v * 9, 4, 0.12, 2500, 2500, 0.3));
     return weichEnde(normal(o, 0.5));
   },
   einschlagMetall(v) {
@@ -198,7 +218,7 @@ const REZEPTE = {
     // Brocken prasseln
     const r = rng(143);
     for (let k = 0; k < 26; k++) { const t = 0.25 + Math.pow(Math.abs(r()), 0.6) * 1.6; dazu(o, mal(biquad('bp', 700 + Math.abs(r()) * 1500, 2)(rauschen(n, 150 + k)), huelle(n, t, 0.0005, 0.012)), 0.25 * (1 - t / 2.2)); }
-    let x = biquad('pk', 90, 0.8, 4)(o); x = biquad('hp', 30)(x);
+    saettigen(o, 1.5); let x = biquad('pk', 70, 0.8, 5)(o); x = biquad('hp', 30)(x);
     return weichEnde(normal(x, 0.98), 200);
   },
   vorbei() {
@@ -208,6 +228,12 @@ const REZEPTE = {
     for (let i = 0; i < n; i++) { const t = i / SR; e[i] = Math.min(1, t / 0.01) * Math.exp(-t / 0.05); }
     dazu(o, mal(z, e), 0.7);
     return weichEnde(normal(o, 0.55));
+  },
+  wind() { // leiser Zug durch den Rohbau, nahtlose Schleife
+    const n = 8 * SR, u = Math.floor(0.8 * SR), z = biquad('lp', 420)(biquad('lp', 700)(rauschen(n + u, 220))), h = biquad('bp', 760, 5)(rauschen(n + u, 221)), o = new Float32Array(n);
+    const f = (i) => { const t = i / n * 2 * Math.PI; return z[i] * (0.65 + 0.25 * Math.sin(t) + 0.10 * Math.sin(t * 3 + 1)) + h[i] * 0.16 * Math.max(0, Math.sin(t * 2 + 2)) ** 2; };
+    for (let i = 0; i < n; i++) { const k = i < u ? i / u : 1; o[i] = f(i) * Math.sqrt(k) + (i < u ? f(n + i) * Math.sqrt(1 - k) : 0); }
+    return normal(o, 0.5);
   },
   welle() {
     const n = Math.floor(1.1 * SR), o = new Float32Array(n);
@@ -223,26 +249,36 @@ const REZEPTE = {
   },
 };
 
-// Hall-Impulsantwort für einen geschlossenen Betonraum
-function hallIR(ctx) {
-  const SR = ctx.sampleRate; // muss zur Abtastrate des Geräts passen, sonst lehnt der Faltungshall den Puffer ab
-  const n = Math.floor(1.3 * SR), b = ctx.createBuffer(2, n, SR);
+// Hall-Impulsantwort für einen großen, halb offenen Betonraum (bei 44,1 kHz gerechnet)
+function hallDaten() {
+  const n = Math.floor(1.7 * SR), aus = [];
   for (let ch = 0; ch < 2; ch++) {
-    const z = rauschen(n, 200 + ch), d = b.getChannelData(ch);
-    let y = 0;
-    for (let i = 0; i < n; i++) {
-      const t = i / SR; const a = 0.55 + 0.4 * (t / 1.3); // wird dumpfer
-      y = (1 - a) * z[i] + a * y;
-      d[i] = y * Math.exp(-t / 0.32) * (t < 0.012 ? t / 0.012 : 1);
-    }
-    // frühe Reflexionen
-    for (const [t, g] of [[0.011, 0.5], [0.019, 0.35], [0.027, 0.3], [0.041, 0.25]]) d[Math.floor(t * SR) + ch * 7] += g;
+    const z = rauschen(n, 200 + ch), d = new Float32Array(n); let y = 0;
+    for (let i = 0; i < n; i++) { const t = i / SR, a = 0.50 + 0.44 * Math.min(1, t / 1.2); y = (1 - a) * z[i] + a * y; d[i] = y * (Math.exp(-t / 0.22) + 0.35 * Math.exp(-t / 0.5)) * (t < 0.012 ? t / 0.012 : 1); }
+    for (const [t, g] of [[0.013, 0.5], [0.023, 0.36], [0.031, 0.3], [0.047, 0.26], [0.071, 0.18]]) d[Math.floor(t * SR) + ch * 13] += g;
+    aus.push(weichEnde(d, 100));
   }
+  return aus;
+}
+// Der Faltungshall nimmt nur Puffer in der Abtastrate des Geräts (oft 48 kHz): bei Bedarf umrechnen
+function hallPuffer(ctx, daten) {
+  const v = SR / ctx.sampleRate, n = Math.floor(daten[0].length / v), b = ctx.createBuffer(2, n, ctx.sampleRate);
+  daten.forEach((q, ch) => { const d = b.getChannelData(ch); if (v === 1) { d.set(q.subarray(0, n)); return; } for (let i = 0; i < n; i++) { const x = i * v, k = Math.floor(x); d[i] = q[k] + ((q[k + 1] || 0) - q[k]) * (x - k); } });
   return b;
 }
+const VARIANTEN = { schuss: 4, schussBot: 3, huelse: 4, einschlagBeton: 4, einschlagMetall: 4, einschlagHolz: 3, schritt: 6 };
+
+const VERDECKBAR = new Set(['schussBot', 'schritt', 'magRein', 'explosion', 'bruch', 'einrasten']);
 
 export class Ton {
-  constructor() { this.ctx = null; this.puffer = {}; this.schussStimmen = []; this.bereit = false; }
+  constructor() { this.ctx = null; this.puffer = {}; this.schussStimmen = []; this.bereit = false; this.verdeckt = null; }
+
+  // Alle Töne während des Ladebildschirms ausrechnen, damit der erste Klick nicht hängt. In kleinen Stücken, der Balken läuft weiter
+  async vorbereiten(fortschritt) {
+    const liste = Object.entries(REZEPTE).flatMap(([k, f]) => Array.from({ length: VARIANTEN[k] || 1 }, (_, v) => [k, f, v])); let pause = performance.now();
+    for (let i = 0; i < liste.length; i++) { const [k, f, v] = liste[i]; (this.roh ||= {}); (this.roh[k] ||= []).push(f(v)); if (performance.now() - pause > 30) { fortschritt && fortschritt(i / liste.length); await new Promise((r) => setTimeout(r)); pause = performance.now(); } }
+    this.hallRoh = hallDaten();
+  }
 
   // Ton darf das Spiel nie aufhalten: scheitert der Start, läuft alles ohne Ton weiter
   starten() {
@@ -259,18 +295,18 @@ export class Ton {
     const komp = ctx.createDynamicsCompressor(); komp.threshold.value = -10; komp.ratio.value = 3; komp.attack.value = 0.003; komp.release.value = 0.15;
     const begr = ctx.createDynamicsCompressor(); begr.threshold.value = -1.5; begr.knee.value = 0; begr.ratio.value = 20; begr.attack.value = 0.001; begr.release.value = 0.08;
     this.haupt.connect(komp); komp.connect(begr); begr.connect(ctx.destination);
-    this.hall = ctx.createConvolver(); this.hall.buffer = hallIR(ctx);
+    this.hall = ctx.createConvolver(); this.hall.buffer = hallPuffer(ctx, this.hallRoh || hallDaten());
     this.hallGain = ctx.createGain(); this.hallGain.gain.value = 0.55;
     this.hall.connect(this.hallGain); this.hallGain.connect(this.haupt);
     this.lautstaerke();
-    // Puffer erzeugen
-    const mk = (name, fn) => { const a = fn; const b = ctx.createBuffer(1, a.length, SR); b.getChannelData(0).set(a); return b; };
-    for (const [k, f] of Object.entries(REZEPTE)) {
-      const varianten = ['schuss', 'huelse', 'einschlagBeton', 'einschlagMetall', 'schritt'].includes(k) ? 4 : 1;
-      this.puffer[k] = []; for (let v = 0; v < varianten; v++) this.puffer[k].push(mk(k, f(v)));
-    }
+    const roh = this.roh || Object.fromEntries(Object.entries(REZEPTE).map(([k, f]) => [k, [f(0)]]));
+    for (const [k, l] of Object.entries(roh)) this.puffer[k] = l.map((a) => { const b = ctx.createBuffer(1, a.length, SR); b.getChannelData(0).set(a); return b; });
+    this.roh = this.hallRoh = null;
+    this.windGain = ctx.createGain(); this.windGain.gain.value = 0; this.windGain.connect(this.haupt); const w = ctx.createBufferSource(); w.buffer = this.puffer.wind[0]; w.loop = true; w.connect(this.windGain); w.start();
     this.bereit = true;
   }
+
+  raum(an) { if (this.windGain) this.windGain.gain.setTargetAtTime(an ? 0.055 : 0, this.ctx.currentTime, 0.6); }
 
   lautstaerke() { if (this.haupt) this.haupt.gain.value = E.ton ? E.lautstaerke : 0; }
 
@@ -289,11 +325,13 @@ export class Ton {
   spielen(name, o = {}) {
     if (!this.bereit || !E.ton) return;
     const ctx = this.ctx, liste = this.puffer[name]; if (!liste) return;
+    // hinter einer Wand: dumpfer und leiser, dafür mehr Raum
+    const zu = o.pos && this.verdeckt && VERDECKBAR.has(name) && this.verdeckt(o.pos); const tief = zu ? Math.min(o.tief || 1e9, name === 'explosion' ? 900 : 1100) : o.tief;
     const src = ctx.createBufferSource(); src.buffer = liste[Math.floor(Math.random() * liste.length)];
     src.playbackRate.value = (o.tonhoehe || 1) * (1 + (Math.random() - 0.5) * (o.streu ?? 0.06));
-    const g = ctx.createGain(); g.gain.value = (o.laut ?? 1);
+    const g = ctx.createGain(); g.gain.value = (o.laut ?? 1) * (zu ? 0.72 : 1);
     let kette = src;
-    if (o.tief) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.tief; kette.connect(f); kette = f; }
+    if (tief) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = tief; kette.connect(f); kette = f; }
     kette.connect(g);
     let aus = g;
     if (o.pos) {
@@ -302,10 +340,10 @@ export class Ton {
       g.connect(p); aus = p;
     }
     aus.connect(this.haupt);
-    const h = o.hall ?? 0.25;
+    const h = (o.hall ?? 0.25) * (zu ? 1.3 : 1);
     if (h > 0) { const hs = ctx.createGain(); hs.gain.value = h; aus.connect(hs); hs.connect(this.hall); }
     src.start();
-    if (name === 'schuss') {
+    if (name === 'schuss' || name === 'schussBot') {
       // höchstens 6 Schuss-Stimmen; älteste weich ausblenden statt hart schneiden
       this.schussStimmen.push(g);
       if (this.schussStimmen.length > 6) { const alt = this.schussStimmen.shift(); alt.gain.setTargetAtTime(0, ctx.currentTime, 0.02); }

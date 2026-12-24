@@ -1,23 +1,26 @@
 // Vowfire – Hauptprogramm: Renderer, Schleife (fester Takt 1/120 s), Spielablauf
 import * as THREE from 'three';
-import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.4.4';
-import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.4.4';
-import { Welt } from './welt.js?v=0.4.4';
-import { ROHBAU, STAND } from './karte.js?v=0.4.4';
-import { Spieler, SP } from './spieler.js?v=0.4.4';
-import { Waffe } from './waffe.js?v=0.4.4';
-import { Effekte } from './effekte.js?v=0.4.4';
-import { Ton } from './ton.js?v=0.4.4';
-import { Bot } from './bots.js?v=0.4.4';
-import { Rebar } from './rebar.js?v=0.4.4';
-import { Hud } from './hud.js?v=0.4.4';
-import { modelleLaden, klonen } from './modelle.js?v=0.4.4';
-import { Menue } from './menue.js?v=0.4.4';
-import * as konto from './konto.js?v=0.4.4';
-import { Leistung } from './leistung.js?v=0.4.4';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.5.0';
+import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.5.0';
+import { Welt } from './welt.js?v=0.5.0';
+import { ROHBAU, STAND } from './karte.js?v=0.5.0';
+import { Spieler, SP } from './spieler.js?v=0.5.0';
+import { Waffe } from './waffe.js?v=0.5.0';
+import { Effekte } from './effekte.js?v=0.5.0';
+import { Ton } from './ton.js?v=0.5.0';
+import { Bot } from './bots.js?v=0.5.0';
+import { Rebar } from './rebar.js?v=0.5.0';
+import { Hud } from './hud.js?v=0.5.0';
+import { modelleLaden, klonen, botBauen, gewehrBauen } from './modelle.js?v=0.5.0';
+import { Menue } from './menue.js?v=0.5.0';
+import * as konto from './konto.js?v=0.5.0';
+import { Leistung } from './leistung.js?v=0.5.0';
+import { LOOK } from './material.js?v=0.5.0';
+import { himmelBauen } from './himmel.js?v=0.5.0';
+import { SONNE } from './licht_werte.js?v=0.5.0';
+import { textur } from './laden.js?v=0.5.0';
 
-export const VERSION = 'v0.4.4';
+export const VERSION = 'v0.5.0';
 const TAKT = 1 / 120;
 const DEG = Math.PI / 180;
 const $ = (id) => document.getElementById(id);
@@ -36,32 +39,31 @@ class Spiel {
     const canvas = $('leinwand');
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMapping = THREE.CustomToneMapping; this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
     this.renderer.autoClear = false;
     this.szene = new THREE.Scene(); this.szene.background = new THREE.Color(0x2a2c30);
     this.kamera = new THREE.PerspectiveCamera(70, 1, 0.03, 200); this.kamera.rotation.order = 'YXZ';
     this.szene.add(this.kamera);
-    // Licht: gleichmäßig hell von oben, ein Schattenlicht
-    this.szene.add(new THREE.HemisphereLight(0xeef2f7, 0x8a8680, 1.1));
-    this.szene.add(new THREE.AmbientLight(0xffffff, 0.25));
-    const fuell = new THREE.DirectionalLight(0xdfe6ee, 0.35); fuell.position.set(0.3, -1, -0.5); this.szene.add(fuell);
-    const pm = new THREE.PMREMGenerator(this.renderer);
-    this.umgebung = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.szene.environment = this.umgebung; this.szene.environmentIntensity = 0.45;
-    this.sonne = new THREE.DirectionalLight(0xfff6ea, 1.7); this.sonne.castShadow = true;
-    this.sonne.shadow.bias = -0.0004; this.sonne.shadow.normalBias = 0.03;
+    // Licht: nur die Sonne ist ein echtes Licht mit Schatten, alles andere ist vorberechnet (werkzeug/licht)
+    this.sonne = new THREE.DirectionalLight(0xffffff, 1); this.sonne.castShadow = true;
+    this.sonne.shadow.bias = -0.0005; this.sonne.shadow.normalBias = 0.035;
     this.szene.add(this.sonne); this.szene.add(this.sonne.target);
-    $('laden-text').textContent = 'Modelle laden …';
-    await modelleLaden();
+    const balken = (k) => { $('laden-balken').style.transform = `scaleX(${k})`; }; $('laden-text').textContent = 'Modelle laden …'; balken(0.1);
     this.welt = new Welt(this.szene);
+    this.fxTex = {};
+    const [himmel, spiegelR, spiegelS] = await Promise.all([himmelBauen(), textur('spiegel_rohbau.webp', { mip: false }), textur('spiegel_stand.webp', { mip: false }), modelleLaden(), textur('teilchen.webp', { kacheln: false }).then((t) => { this.fxTex.teilchen = t; }), textur('spuren.webp', { kacheln: false, srgb: false }).then((t) => { this.fxTex.spuren = t; }), this.welt.laden([ROHBAU, STAND], this.anisoStufe())]);
+    balken(0.55); this.himmel = himmel; this.szene.add(himmel);
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    this.spiegel = {}; for (const [n, t] of [['rohbau', spiegelR], ['stand', spiegelS]]) { t.mapping = THREE.EquirectangularReflectionMapping; this.spiegel[n] = pm.fromEquirectangular(t).texture; t.dispose(); }
+    pm.dispose(); this.szene.environment = this.spiegel.rohbau;
     this.welt.aufAenderung = () => this.schattenNeu();
-    this.effekte = new Effekte(this.szene, this.welt, this.kamera);
-    this.ton = new Ton();
+    this.effekte = new Effekte(this.szene, this.welt, this.kamera, this.fxTex);
+    this.ton = new Ton(); this.ton.verdeckt = (p) => { const v = new THREE.Vector3(p.x, p.y + 0.4, p.z); return v.distanceToSquared(this.kamera.position) > 4 && !this.welt.sicht(this.kamera.position, v); };
     this.effekte.aufHuelse = (p, n) => this.ton.spielen('huelse', { pos: p, laut: 0.5 / n, hall: 0.1, ref: 1.5 });
     this.spieler = new Spieler(this.welt);
     this.waffe = new Waffe(this);
-    this.waffe.szene.environment = this.umgebung; this.waffe.szene.environmentIntensity = 0.9;
+    this.waffe.szene.environment = this.spiegel.rohbau;
     this.rebar = new Rebar(this);
     this.hud = new Hud(this);
     this.menue = new Menue(this);
@@ -74,10 +76,11 @@ class Spiel {
     this.zonenHelfer = [];
     // Shader vorwärmen (einmal alles zeichnen)
     this.welt.bauen(ROHBAU); this.lichtFuer(ROHBAU);
-    $('laden-text').textContent = 'Grafik vorbereiten …';
-    await new Promise((r) => requestAnimationFrame(r));
-    this.vorwaermen();
-    $('version').textContent = 'VOWFIRE ' + VERSION + ' · GRAUBOX';
+    $('laden-text').textContent = 'Töne vorbereiten …'; await this.ton.vorbereiten((k) => balken(0.6 + k * 0.2));
+    $('laden-text').textContent = 'Grafik vorbereiten …'; balken(0.85);
+    await new Promise((r) => setTimeout(r, 30));
+    this.vorwaermen(); balken(1);
+    $('version').textContent = 'VOWFIRE ' + VERSION;
     $('laden').classList.add('aus');
     window.__vw = this; this.ein = ein; this.festDt = 0; this.schritte = 0;
     if (PARAM.has('leistungstest')) { $('menue').classList.add('aus'); this.leistung.start(); }
@@ -96,17 +99,15 @@ class Spiel {
     const vor = new THREE.Vector3(0, 0, -1).applyQuaternion(k.quaternion), p = k.position.clone().addScaledVector(vor, 3);
     // zusätzliche Dinge vor die Kamera
     const extra = new THREE.Group();
-    const bot = klonen('bot'); bot.position.copy(p).add(new THREE.Vector3(0, -1.6, 0)); extra.add(bot);
-    for (const n of ['sprengladung', 'kartusche', 'hauer']) { const m = klonen(n); m.position.copy(p); extra.add(m); }
+    const bot = botBauen(), gewehr = gewehrBauen(); bot.wurzel.position.copy(p).add(new THREE.Vector3(0, -1.6, 0)); extra.add(bot.wurzel, gewehr.netz); gewehr.netz.position.copy(p);
+    for (const n of ['sprengladung', 'kartusche']) { const m = klonen(n); m.position.copy(p); extra.add(m); }
     const block = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.rebar.betonMat); block.position.copy(p); block.castShadow = block.receiveShadow = true; extra.add(block);
+    const fleck = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.waffe.punkt.material); fleck.position.copy(p); extra.add(fleck); // derselbe Shader wie Bot-Schatten und Schilder
     sz.add(extra);
     // Effekte auslösen
     const n = [-vor.x, -vor.y, -vor.z];
     e.einschlag(p.clone(), n, 'beton', null); e.einschlag(p.clone(), n, 'metall', null);
-    e.spur(k.position.clone(), p.clone()); e.funke(p, new THREE.Vector3(1, 1, 0), 0.3); e.huelse(p.clone(), new THREE.Vector3(0, 1, 0));
-    e.brockenWurf(p.clone(), new THREE.Vector3(0, 1, 0), 0.1, 0x999999);
-    e.teilchen({ p: p.clone(), v: new THREE.Vector3(), leben: 1, g: 0, groesse: 0.5, wachs: 0, farbe: [1, 1, 1], alpha: 0.5, zieh: 0 });
-    e.licht(p.clone(), 0xffa040, 2, 6, 0.2); e.ringStart(p.clone().add(new THREE.Vector3(0, -1.5, 0)), 3);
+    e.spur(k.position.clone(), p.clone()); e.huelse(p.clone(), new THREE.Vector3(0, 1, 0)); e.explosion(p.clone(), new THREE.Vector3(...n)); e.ringStart(p.clone().add(new THREE.Vector3(0, -1.5, 0)), 3); this.waffe.muendungsfeuer(); this.waffe.schwarm.tick(0.001);
     e.tick(0.001);
     // Versteckte Dinge kurz sichtbar und ohne Sichtfeld-Prüfung
     const vorher = [];
@@ -118,13 +119,13 @@ class Spiel {
     }
     r.getContext().finish();
     for (const [o, v, f] of vorher) { o.visible = v; o.frustumCulled = f; }
-    sz.remove(extra); block.geometry.dispose();
+    sz.remove(extra); this.waechter = extra; // Materialien behalten: gibt man das letzte frei, wirft three.js den Shader weg und übersetzt ihn mitten im Spiel neu
     e.leeren(); this.schattenNeu();
   }
 
   groesse() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setSize(w, h, false);
+    this.renderer.setSize(w, h, false); for (const F of Object.values(this.welt.fertig)) for (const o of F.schoen || []) if (o.material.uniforms.uH) o.material.uniforms.uH.value = this.renderer.domElement.height;
     this.kamera.aspect = w / h; this.waffe.kamera.aspect = w / h; this.waffe.kamera.updateProjectionMatrix();
   }
 
@@ -132,17 +133,23 @@ class Spiel {
     const g = E.grafik, dpr = devicePixelRatio || 1;
     this.renderer.setPixelRatio(g === 'leicht' ? Math.min(dpr, 0.75) : g === 'mittel' ? Math.min(dpr, 1) : Math.min(dpr, 2));
     this.sonne.shadow.radius = g === 'hoch' ? 3 : 2;
-    this.sonne.castShadow = g !== 'leicht';
     const groesse = g === 'hoch' ? 4096 : 2048;
+    this.welt.aniso(this.anisoStufe()); this.welt.schoenStufe(g);
     if (this.sonne.shadow.mapSize.x !== groesse) { this.sonne.shadow.mapSize.set(groesse, groesse); if (this.sonne.shadow.map) { this.sonne.shadow.map.dispose(); this.sonne.shadow.map = null; } }
     this.groesse();
   }
 
+  anisoStufe() { return { leicht: 2, mittel: 4, hoch: 8 }[E.grafik] || 4; }
+
   lichtFuer(karte) {
-    const L = karte.licht, r = new THREE.Vector3(...L.richtung).normalize();
-    this.sonne.position.copy(r.clone().multiplyScalar(-30)); this.sonne.target.position.set(0, 0, karte === STAND ? -21 : 0);
-    this.sonne.position.add(this.sonne.target.position);
-    const c = this.sonne.shadow.camera; c.left = -L.schattenBreite / 2; c.right = L.schattenBreite / 2; c.top = L.schattenTiefe / 2; c.bottom = -L.schattenTiefe / 2; c.near = 1; c.far = 80; c.updateProjectionMatrix();
+    const L = karte.licht, W = SONNE[L.licht], r = new THREE.Vector3(...L.richtung).normalize(), zm = karte.mitteZ || 0;
+    this.sonne.color.setRGB(...W.farbe); this.sonne.intensity = W.staerke;
+    this.sonne.target.position.set(0, 3, zm); this.sonne.position.copy(this.sonne.target.position).addScaledVector(r, -45); this.sonne.updateMatrixWorld(); this.sonne.target.updateMatrixWorld();
+    // Schatten-Kamera genau um den Innenraum legen
+    const c = this.sonne.shadow.camera, blick = new THREE.Matrix4().lookAt(this.sonne.position, this.sonne.target.position, new THREE.Vector3(0, 1, 0)).setPosition(this.sonne.position).invert(), p = new THREE.Vector3(), kasten = new THREE.Box3();
+    for (let i = 0; i < 8; i++) kasten.expandByPoint(p.set((i & 1 ? 1 : -1) * (karte.groesse[0] / 2 + 0.6), i & 2 ? karte.decke + 0.4 : -1, zm + (i & 4 ? 1 : -1) * (karte.groesse[1] / 2 + 0.6)).applyMatrix4(blick));
+    c.left = kasten.min.x; c.right = kasten.max.x; c.bottom = kasten.min.y; c.top = kasten.max.y; c.near = Math.max(0.5, -kasten.max.z - 2); c.far = -kasten.min.z + 1; c.updateProjectionMatrix();
+    this.szene.environment = this.waffe.szene.environment = this.spiegel[L.licht]; this.himmel.visible = W.staerke > 0;
     this.schattenNeu();
   }
 
@@ -151,7 +158,7 @@ class Spiel {
   // ---------- Abläufe ----------
   modusStart(modus, ohneFang = false) {
     this.ton.starten();
-    this.modus = modus; this.ende = false; this.pausiert = false;
+    this.modus = modus; this.rundenNr = (this.rundenNr || 0) + 1; this.ende = false; this.pausiert = false;
     const karte = modus === 'stand' ? STAND : ROHBAU;
     this.welt.bauen(karte); this.lichtFuer(karte);
     this.effekte.leeren(); this.hud.leeren();
@@ -165,7 +172,7 @@ class Spiel {
     this.statistik = { schuesse: 0, treffer: 0, kopf: 0, kills: 0, erlitten: 0 };
     this.rundenZeit = 0; this.todUhr = 0; this.testBenutzt = false; this.gemeldet = false;
     $('tod').classList.add('aus'); $('ende').classList.add('aus');
-    this.menue.alleZu(); $('hud').classList.remove('aus');
+    this.menue.alleZu(); $('hud').classList.remove('aus'); this.ton.raum(true);
     ein.aktiv = true;
     this.zonenAufbauen();
     if (!ohneFang) fangen();
@@ -173,7 +180,7 @@ class Spiel {
 
   zumMenue() {
     if (this.leistung.aktiv) this.leistung.aufraeumen();
-    this.modus = 'menue'; ein.aktiv = false; loslassen();
+    this.modus = 'menue'; ein.aktiv = false; loslassen(); this.ton.raum(false);
     $('hud').classList.add('aus'); $('tod').classList.add('aus');
     this.menue.zeigen('menue');
   }
@@ -253,7 +260,7 @@ class Spiel {
       this.trefferMelden(ziel.zone, tot, schaden, punkt, b);
     } else if (welt) {
       this.effekte.einschlag(punkt, welt.normale, welt.c.stoff, welt.c);
-      this.ton.spielen(welt.c.stoff === 'metall' ? 'einschlagMetall' : 'einschlagBeton', { pos: punkt, laut: 0.6, ref: 2, hall: 0.2 });
+      this.ton.spielen(welt.c.stoff === 'metall' ? 'einschlagMetall' : welt.c.stoff === 'holz' ? 'einschlagHolz' : 'einschlagBeton', { pos: punkt, laut: 0.6, ref: 2, hall: 0.2 });
       if (welt.c.hp !== undefined) welt.c.hp -= w.schaden.rumpf;
     }
   }
@@ -264,10 +271,10 @@ class Spiel {
     if (zone === 'kopf') this.ton.spielen('kopf', { laut: 0.8, streu: 0.02 }); else this.ton.spielen('trefferBot', { laut: 0.7 });
     if (tot) {
       setTimeout(() => this.ton.spielen('kill', { laut: 0.75, streu: 0 }), 40);
-      if (bot.puppe) { setTimeout(() => bot.zuruecksetzen(), 2600); return; }
+      if (bot.puppe) { setTimeout(() => { if (this.bots.includes(bot)) bot.zuruecksetzen(); }, 2600); return; }
       this.statistik.kills++; this.rebar.ulti = Math.min(7, this.rebar.ulti + 1);
       this.hud.meldung(zone === 'kopf' ? 'Kopfschuss · Bot ausgeschaltet' : 'Bot ausgeschaltet');
-      if (this.modus === 'raeumen' && this.bots.every((b) => b.tot)) setTimeout(() => { if (this.modus === 'raeumen' && !this.spieler.tot) this.rundeEnde(); }, 1400);
+      if (this.modus === 'raeumen' && this.bots.every((b) => b.tot)) { const nr = this.rundenNr; setTimeout(() => { if (this.rundenNr === nr && this.modus === 'raeumen' && !this.spieler.tot && !this.ende) this.rundeEnde(); }, 1400); }
     }
   }
 
@@ -283,10 +290,10 @@ class Spiel {
       if (tr >= 0 && tr < maxT) { maxT = tr; zone = 'rumpf'; }
     }
     const punkt = mund.clone().addScaledVector(dir, maxT);
-    this.effekte.spur(mund, punkt, 0.016, 0xffb070, 0.06);
-    if (mund.distanceTo(this.spieler.pos) < 25) this.effekte.licht(mund, 0xffb066, 0.9, 2.5, 0.04);
+    this.effekte.spur(mund, punkt, 0.03, [4, 1.7, 0.6]); this.effekte.muendungsfeuer(mund, dir);
+    if (mund.distanceTo(this.spieler.pos) < 25) this.effekte.licht(mund, 0xffb066, 1.5, 3.5, 0.05);
     const dist = mund.distanceTo(this.spieler.pos);
-    this.ton.spielen('schuss', { pos: mund, laut: 0.85, ref: 4, tief: dist > 8 ? Math.max(900, 9000 * 8 / dist) : undefined, hall: 0.7 });
+    this.ton.spielen('schussBot', { pos: mund, laut: 0.85, ref: 4, tief: dist > 8 ? Math.max(900, 9000 * 8 / dist) : undefined, hall: 0.7 });
     // knapp vorbei: Knall und Zischen am Ohr, damit man merkt, dass man beschossen wird
     if (!zone && !s.tot) {
       const a = this.augePos(), t = (a.x - mund.x) * dir.x + (a.y - mund.y) * dir.y + (a.z - mund.z) * dir.z;
@@ -298,7 +305,7 @@ class Spiel {
     if (zone) s.treffer(zone === 'kopf' ? schaden * 1.8 : schaden, bot.pos, this);
     else if (welt) {
       if (dist < 45) this.effekte.einschlag(punkt, welt.normale, welt.c.stoff, welt.c);
-      if (punkt.distanceTo(this.spieler.pos) < 12) this.ton.spielen(welt.c.stoff === 'metall' ? 'einschlagMetall' : 'einschlagBeton', { pos: punkt, laut: 0.5, hall: 0.15 });
+      if (punkt.distanceTo(this.spieler.pos) < 12) this.ton.spielen(welt.c.stoff === 'metall' ? 'einschlagMetall' : welt.c.stoff === 'holz' ? 'einschlagHolz' : 'einschlagBeton', { pos: punkt, laut: 0.5, hall: 0.15 });
       if (welt.c.hp !== undefined) welt.c.hp -= 30;
     }
   }
@@ -335,9 +342,8 @@ class Spiel {
   schleife(jetzt) {
     requestAnimationFrame((t) => this.schleife(t));
     const echtMs = jetzt - this.letzte, jsStart = performance.now();
-    let dt = Math.min(0.1, (jetzt - this.letzte) / 1000); this.letzte = jetzt;
+    let dt = Math.min(0.1, Math.max(0, jetzt - this.letzte) / 1000); this.letzte = jetzt; // nie rückwärts: der Bild-Zeitstempel kann nach langem Laden älter sein als this.letzte
     if (this.festDt) dt = this.festDt;
-    this.menue.bild(dt);
     this.fpsZaehlen(jetzt);
     const spielt = this.modus !== 'menue' && !this.pausiert && !this.ende;
     let ticks = 0;
@@ -398,22 +404,27 @@ class Spiel {
       s.stufenVersatz *= Math.exp(-dt * 14);
       k.position.set(p.x, p.y + s.augeHoehe + s.stufenVersatz, p.z);
       this.ruck *= Math.exp(-dt * 9);
-      const r = this.ruck;
-      k.rotation.set(s.nick + this.waffe.kick.nick + (Math.random() - 0.5) * r, s.gier + this.waffe.kick.gier + (Math.random() - 0.5) * r, (Math.random() - 0.5) * r * 0.5);
+      const r = this.ruck, wf = wackelFaktor();
+      if (s.landung) { this.nickV = (this.nickV || 0) - s.landung * 1.5 * wf; s.landung = 0; }
+      { const h = Math.min(dt, 1 / 30); this.nickV = (this.nickV || 0) + (-190 * (this.nickX || 0) - 22 * (this.nickV || 0)) * h; this.nickX = (this.nickX || 0) + this.nickV * h; }
+      const neig = -this.waffe.seitNeig * 0.008 * wf;
+      k.position.y += this.nickX * 0.9;
+      k.rotation.set(s.nick + this.waffe.kick.nick + this.nickX * 0.25 + (Math.random() - 0.5) * r, s.gier + this.waffe.kick.gier + (Math.random() - 0.5) * r, neig + (Math.random() - 0.5) * r * 0.5);
       // Sichtfeld (horizontal -> vertikal), beim Zielen enger
       const h = E.sichtfeld * DEG * (1 - (1 - this.waffe.w.zielenFov) * this.waffe.zielen);
       k.fov = 2 * Math.atan(Math.tan(h / 2) / k.aspect) / DEG; k.updateProjectionMatrix();
       if (!this.pausiert && !this.ende) {
         this.effekte.tick(dt * (this.test.zeitlupe ? 0.25 : 1));
         this.waffe.bild(dt, s, ein.dx, ein.dy);
+        for (const b of this.bots) b.bild(dt);
+        this.welt.zeit.value += dt;
         this.rebar.bild(dt);
         this.hud.bild(dt);
         this.zonenBild();
       }
       const vor = (this._vor ||= new THREE.Vector3()).set(0, 0, -1).applyQuaternion(k.quaternion);
       this.ton.hoerer(k.position, vor);
-      // Tote Bots nach 5 s weg
-      for (const b of this.bots) if (b.weg && !b.puppe) b.wurzel.visible = false;
+      k.updateMatrixWorld(); this.waffe.licht(dt, k);
     }
     k.updateMatrixWorld();
     const r = this.renderer;

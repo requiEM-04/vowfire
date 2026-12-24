@@ -1,135 +1,83 @@
-// Welt: Bild aus Kartendaten, Collider, Raycasts, Bodenhöhe, Wegnetz
+// Welt: Bild aus Kartendaten (mit vorberechnetem Licht), Collider, Raycasts, Bodenhöhe, Wegnetz
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bauen, colliderAus } from './bau.js?v=0.5.0';
+import { requisiten } from './requisiten.js?v=0.5.0';
+import { textur, rohdaten } from './laden.js?v=0.5.0';
+import { lichtMaterial, Proben, halb } from './material.js?v=0.5.0';
+import { strahlenBauen, staubBauen } from './himmel.js?v=0.5.0';
+import { SONNE, PROBEN } from './licht_werte.js?v=0.5.0';
 
-// ---------- Texturen ----------
-function rasterTextur(grund, linie, staerke = 1) {
-  const g = 512, c = document.createElement('canvas'); c.width = c.height = g;
-  const x = c.getContext('2d');
-  x.fillStyle = grund; x.fillRect(0, 0, g, g);
-  // feines Rauschen (Beton)
-  const id = x.getImageData(0, 0, g, g), d = id.data;
-  let s = 1234567;
-  for (let i = 0; i < d.length; i += 4) {
-    s = (s * 16807) % 2147483647; const n = ((s / 2147483647) - 0.5) * 10 * staerke;
-    d[i] += n; d[i + 1] += n; d[i + 2] += n;
-  }
-  x.putImageData(id, 0, 0);
-  // Viertelmeter
-  x.strokeStyle = linie; x.globalAlpha = 0.18; x.lineWidth = 2;
-  for (let i = 1; i < 4; i++) { const p = i * g / 4; x.beginPath(); x.moveTo(p, 0); x.lineTo(p, g); x.moveTo(0, p); x.lineTo(g, p); x.stroke(); }
-  // Meterlinie
-  x.globalAlpha = 0.55; x.lineWidth = 5;
-  x.strokeRect(0, 0, g, g);
-  x.globalAlpha = 1;
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
-}
-
-function rissTextur() {
-  const g = 512, c = document.createElement('canvas'); c.width = c.height = g;
-  const x = c.getContext('2d');
-  x.fillStyle = '#9a9690'; x.fillRect(0, 0, g, g);
-  let s = 99;
-  const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  x.strokeStyle = '#2a2826'; x.lineCap = 'round';
-  for (let k = 0; k < 9; k++) {
-    let px = g / 2 + (r() - 0.5) * 60, py = g / 2 + (r() - 0.5) * 60;
-    let a = r() * Math.PI * 2; x.lineWidth = 5;
-    x.beginPath(); x.moveTo(px, py);
-    for (let i = 0; i < 14; i++) {
-      a += (r() - 0.5) * 0.9; const l = 14 + r() * 26;
-      px += Math.cos(a) * l; py += Math.sin(a) * l; x.lineTo(px, py);
-      x.lineWidth = Math.max(1, 5 - i * 0.35);
-    }
-    x.stroke();
-  }
-  // Warnstreifen am Rand
-  x.fillStyle = 'rgba(255,106,26,.55)';
-  for (let i = -g; i < g * 2; i += 64) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 28, 0); x.lineTo(i + 28 - 20, 20); x.lineTo(i - 20, 20); x.fill(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
-
-const FARBEN = {
-  boden: 0x8d9094, grube: 0x7a7d81, wand: 0xa3a6aa, wand2: 0x9b9ea2, decke: 0x8f9296, galerie: 0x84888d, podest: 0x777b80,
-  deckung: 0xb4b6b8, deckung2: 0xaaadb0, saeule: 0x9fa2a6, kiste: 0x8f8a80, metall: 0x7d828a, bruch: 0xffffff, beton: 0xc9c6bd,
-};
+const OBERFLAECHEN = { beton: {}, estrich: { normal: 1.0 }, blech: { metall: 0.35 }, holz: {}, ziegel: { einmal: true } };
 
 export class Welt {
   constructor(szene) {
     this.szene = szene;
     this.gruppe = new THREE.Group(); szene.add(this.gruppe);
-    this.collider = [];
-    this.wegpunkte = [];
-    this.raster = rasterTextur('#9a9da1', '#3b3e42');
-    this.risse = rissTextur();
-    this.mats = {};
-    for (const [k, f] of Object.entries(FARBEN)) {
-      const metall = k === 'metall';
-      this.mats[k] = new THREE.MeshStandardMaterial({
-        map: k === 'bruch' ? this.risse : this.raster, color: f,
-        roughness: metall ? 0.5 : 0.92, metalness: metall ? 0.35 : 0.0,
-      });
-    }
+    this.collider = []; this.wegpunkte = []; this.fertig = {}; this.tex = {};
+    this.zeit = { value: 0 };
   }
 
-  leeren() {
-    this.gruppe.clear();
-    this.collider = []; this.wegpunkte = [];
+  // Texturen und Licht laden (einmal beim Start)
+  async laden(karten, aniso) {
+    const T = this.tex;
+    await Promise.all([
+      ...Object.keys(OBERFLAECHEN).flatMap((n) => [textur(n + '.webp', { aniso }).then((t) => { T[n] = t; }), textur(n + '_n.webp', { srgb: false, aniso }).then((t) => { T[n + '_n'] = t; })]),
+      textur('schilder.webp', { kacheln: false, aniso }).then((t) => { T.schilder = t; }),
+      ...karten.map(async (k) => {
+        const n = k.licht.licht, [lm, roh] = await Promise.all([textur(`licht_${n}.webp`, { kacheln: false, mip: false, aniso: 1 }), rohdaten(`licht_${n}.bin`)]);
+        const [nv, np] = new Uint32Array(roh, 0, 2); lm.channel = 1;
+        T['licht_' + n] = lm; this.fertig[n] = { punkte: new Uint8Array(roh, 8, nv * 4), proben: new Proben(halb(new Uint16Array(roh.slice(8 + nv * 4, 8 + nv * 4 + np * 24))), PROBEN[n]) };
+      }),
+    ]);
+  }
+
+  aniso(a) { for (const t of Object.values(this.tex)) if (t.generateMipmaps && t.anisotropy !== a) { t.anisotropy = a; t.needsUpdate = true; } }
+
+  // Lichtkeile und Staub: auf Leicht aus, auf Mittel halb so viele Staubkörner
+  schoenStufe(g) { this.stufe = g; for (const F of Object.values(this.fertig)) for (const o of F.schoen || []) { o.visible = g !== 'leicht'; if (o.isPoints) o.geometry.setDrawRange(0, g === 'hoch' ? Infinity : 350); } }
+
+  // Bild einer Karte zusammensetzen; bleibt danach im Speicher, jede neue Runde stellt nur die Dreiecke wieder her
+  bildBauen(karte) {
+    const n = karte.licht.licht, F = this.fertig[n], T = this.tex, g = new THREE.Group(), collider = colliderAus(karte), bau = bauen(collider, karte);
+    F.gruppe = g; F.netze = [];
+    const tiefe = (this.tiefeMat ||= new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    for (const [s, N] of Object.entries(bau.netze)) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(N.pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N.nor, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(N.uv, 2)); geo.setAttribute('uv1', new THREE.Float32BufferAttribute(N.uv1, 2));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(N.ton, 3));
+      const idx = new Uint16Array(N.idx); geo.setIndex(new THREE.BufferAttribute(idx.slice(), 1)); geo.computeBoundingSphere();
+      const schild = s === 'schild', O = OBERFLAECHEN[s] || {};
+      const mat = lichtMaterial(new THREE.MeshStandardMaterial(schild
+        ? { map: T.schilder, lightMap: T['licht_' + n], vertexColors: true, roughness: 0.75, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }
+        : { map: T[s], normalMap: T[s + '_n'], lightMap: T['licht_' + n], vertexColors: true, roughness: 1, metalness: O.metall || 0 }), 'karte', { gepackt: !schild });
+      const m = new THREE.Mesh(geo, mat); m.name = s; m.receiveShadow = true; m.castShadow = !schild; if (schild) m.renderOrder = 1; m.matrixAutoUpdate = false; g.add(m);
+      F.netze.push({ geo, idx, bereiche: N.bereiche });
+      if (!schild) { const v = new THREE.Mesh(geo, tiefe); v.renderOrder = -5; v.name = 'tiefe'; v.matrixAutoUpdate = false; g.add(v); } // Tiefe zuerst: teure Pixel nur einmal rechnen
+    }
+    const R = requisiten(karte, collider), geo = new THREE.BufferGeometry(), nv = R.pos.length / 3;
+    if (nv * 4 !== F.punkte.length) console.warn('Licht der Requisiten passt nicht zur Karte: werkzeug/licht neu rechnen');
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(R.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(R.nor.map((x) => Math.round(x * 127))), 3, true));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(R.farbe.map((x) => Math.round(Math.min(1, x) * 255))), 3, true)); geo.setAttribute('aStoff', new THREE.BufferAttribute(new Uint8Array(R.stoff.map((x, i) => (i % 3 === 2 ? x * 15 : x * 255))), 3, true));
+    geo.setAttribute('aLicht', new THREE.BufferAttribute(F.punkte, 4, true)); geo.setIndex(R.idx); geo.computeBoundingSphere();
+    const rm = new THREE.Mesh(geo, lichtMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), 'punkt')); rm.name = 'requisiten'; rm.castShadow = rm.receiveShadow = true; rm.matrixAutoUpdate = false; g.add(rm);
+    // Außenwände und Decke als volle Körper nur für den Schatten: ohne sie blitzt Sonne an den Fußleisten durch. Sichtbar liegen sie knapp hinter den Wänden und füllen Haarrisse
+    const huelle = collider.filter((c) => c.typ === 'box' && (c.m === 'wand' || c.m === 'decke')).map((c) => boxGeo(c.min, c.max));
+    const hm = new THREE.Mesh(mergeGeometries(huelle), new THREE.MeshBasicMaterial({ color: 0x4a4843, shadowSide: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 6, polygonOffsetUnits: 6 })); hm.name = 'schattenhuelle'; hm.castShadow = true; hm.frustumCulled = false;
+    g.add(hm);
+    const so = SONNE[n]; F.schoen = [];
+    if (so.staerke > 0) for (const o of [strahlenBauen(collider, karte.licht.richtung, so.farbe), staubBauen(collider, karte.licht.richtung, so.farbe)]) if (o) { o.material.uniforms.uZeit = this.zeit; F.schoen.push(o); g.add(o); }
+    this.schoenStufe(this.stufe || 'mittel');
+    if (karte.marken) for (const m of karte.marken) this.markeBauen(m, g);
   }
 
   bauen(karte) {
-    this.leeren();
-    this.karte = karte;
-    const proMat = {};
-    let id = 0;
-    for (const bl of karte.bloecke) {
-      const [cx, y0, cz, w, h, d] = bl.b;
-      const c = {
-        typ: 'box', id: id++, min: [cx - w / 2, y0, cz - d / 2], max: [cx + w / 2, y0 + h, cz + d / 2],
-        m: bl.m, aktiv: true, zer: !!bl.zer, bruch: !!bl.bruch, nurSpieler: !!bl.nurSpieler,
-        stoff: bl.m === 'metall' || bl.m === 'kiste' ? 'metall' : 'beton',
-      };
-      this.collider.push(c);
-      if (bl.m === 'unsichtbar') continue;
-      const geo = boxGeo(c.min, c.max, bl.m === 'bruch');
-      if (c.zer || c.bruch) {
-        const mesh = new THREE.Mesh(geo, this.mats[bl.m]);
-        mesh.castShadow = mesh.receiveShadow = true;
-        this.gruppe.add(mesh); c.mesh = mesh;
-      } else (proMat[bl.m] ||= []).push(geo);
-    }
-    for (const r of karte.rampen) {
-      const [x0, z0, x1, z1, yu, yo, achse, ri] = r;
-      const c = {
-        typ: 'rampe', id: id++, min: [Math.min(x0, x1), yu, Math.min(z0, z1)], max: [Math.max(x0, x1), yo, Math.max(z0, z1)],
-        yu, yo, achse, ri, m: 'galerie', aktiv: true, stoff: 'beton',
-      };
-      // Bodenreferenz: Unterkante der Rampe liegt auf yu (bzw. darunter); Ebene a*x+b*z+c
-      const L = achse === 'x' ? c.max[0] - c.min[0] : c.max[2] - c.min[2];
-      const k = (yo - yu) / L * ri;
-      if (achse === 'x') { c.a = k; c.b = 0; c.c = (ri > 0 ? yu - k * c.min[0] : yu - k * c.max[0]); }
-      else { c.a = 0; c.b = k; c.c = (ri > 0 ? yu - k * c.min[2] : yu - k * c.max[2]); }
-      c.boden = Math.min(yu, yo) - 0.0;
-      this.collider.push(c);
-      (proMat.galerie ||= []).push(rampenGeo(c));
-    }
-    for (const [m, geos] of Object.entries(proMat)) {
-      const mesh = new THREE.Mesh(mergeGeometries(geos), this.mats[m]);
-      mesh.castShadow = m !== 'decke' && m !== 'grube'; mesh.receiveShadow = true;
-      this.gruppe.add(mesh);
-    }
-    // Deckenlampen (leuchtende Flächen, kein eigenes Licht)
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff4e6 });
-    const lampGeo = new THREE.BoxGeometry(3.2, 0.06, 0.5);
-    for (const [x, z] of karte.lampen) {
-      const l = new THREE.Mesh(lampGeo, lampMat); l.position.set(x, karte.decke - 0.04, z); this.gruppe.add(l);
-    }
-    // Entfernungsmarken im Schießstand
-    if (karte.marken) for (const m of karte.marken) this.markeBauen(m);
-    // Wegnetz
+    const n = karte.licht.licht, F = this.fertig[n];
+    if (!F.gruppe) this.bildBauen(karte);
+    else for (const N of F.netze) if (N.geaendert) { N.geo.index.array.set(N.idx); N.geo.index.needsUpdate = true; N.geaendert = false; }
+    this.gruppe.clear(); this.gruppe.add(F.gruppe); this.karte = karte; this.proben = F.proben; this.schoen = F.schoen;
+    this.collider = colliderAus(karte); this.wegpunkte = [];
     for (const w of karte.wegpunkte) {
       const y = this.boden(w[0], w[1], 0.05, karte.decke - 1);
       this.wegpunkte.push({ i: this.wegpunkte.length, x: w[0], z: w[1], y, deckung: !!w[2], n: [] });
@@ -137,16 +85,16 @@ export class Welt {
     this.netzVerbinden();
   }
 
-  markeBauen(m) {
+  markeBauen(m, gruppe) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 128;
     const x = c.getContext('2d'); x.fillStyle = 'rgba(0,0,0,0)'; x.fillRect(0, 0, 256, 128);
     x.fillStyle = '#ff8a3d'; x.font = 'bold 90px Bahnschrift, Segoe UI, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText(m + ' m', 128, 66);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     const schild = new THREE.Mesh(new THREE.PlaneGeometry(2, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
-    schild.rotation.x = -Math.PI / 2; schild.position.set(-4.4, 0.012, 2 - m - 0.6 + 0.6); this.gruppe.add(schild);
+    schild.rotation.x = -Math.PI / 2; schild.position.set(-4.4, 0.012, 2 - m - 0.6 + 0.6); gruppe.add(schild);
     const streifen = new THREE.Mesh(new THREE.PlaneGeometry(12, 0.08), new THREE.MeshBasicMaterial({ color: 0xff8a3d }));
-    streifen.rotation.x = -Math.PI / 2; streifen.position.set(0, 0.011, 2 - m); this.gruppe.add(streifen);
+    streifen.rotation.x = -Math.PI / 2; streifen.position.set(0, 0.011, 2 - m); gruppe.add(streifen);
   }
 
   // ---------- Abfragen ----------
@@ -247,9 +195,15 @@ export class Welt {
     return !this.strahl(a, d, L - 0.05);
   }
 
-  colliderEntfernen(c) { c.aktiv = false; if (c.mesh) { c.mesh.parent && c.mesh.parent.remove(c.mesh); } this.aufAenderung && this.aufAenderung(); }
+  colliderEntfernen(c) {
+    c.aktiv = false; if (c.mesh) c.mesh.removeFromParent();
+    else for (const N of this.fertig[this.karte.licht.licht].netze) { // feste Blöcke: ihre Dreiecke auf null setzen
+      const b = N.bereiche.get(c.id); if (!b) continue; for (const [a, l] of b) N.geo.index.array.fill(0, a, a + l); N.geo.index.needsUpdate = true; N.geaendert = true;
+    }
+    this.aufAenderung && this.aufAenderung();
+  }
 
-  colliderHinzu(c) { c.id = this.collider.length + 1000; c.aktiv = true; this.collider.push(c); return c; }
+  colliderHinzu(c) { c.id = this.collider.length + 100000; c.aktiv = true; this.collider.push(c); return c; }
 
   // ---------- Wegnetz ----------
   begehbar(a, b) {
@@ -343,63 +297,4 @@ export function strahlBox(o, d, mn, mx, maxT) {
   return { t: tE, tAus: tA, n };
 }
 
-function weltUV(geo) {
-  const p = geo.attributes.position, nr = geo.attributes.normal, uv = geo.attributes.uv;
-  for (let i = 0; i < p.count; i++) {
-    const nx = Math.abs(nr.getX(i)), ny = Math.abs(nr.getY(i)), nz = Math.abs(nr.getZ(i));
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    if (ny >= nx && ny >= nz) uv.setXY(i, x, z);
-    else if (nx >= nz) uv.setXY(i, z, y);
-    else uv.setXY(i, x, y);
-  }
-  uv.needsUpdate = true;
-}
-
-export function boxGeo(mn, mx, einmalUV = false) {
-  const w = mx[0] - mn[0], h = mx[1] - mn[1], d = mx[2] - mn[2];
-  const g = new THREE.BoxGeometry(w, h, d);
-  g.translate((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2);
-  if (einmalUV) {
-    // Risstextur einmal über die Fläche
-    const p = g.attributes.position, nr = g.attributes.normal, uv = g.attributes.uv;
-    for (let i = 0; i < p.count; i++) {
-      const nx = Math.abs(nr.getX(i)), nz = Math.abs(nr.getZ(i));
-      const a = nx >= nz ? (p.getZ(i) - mn[2]) / d : (p.getX(i) - mn[0]) / w;
-      uv.setXY(i, a, (p.getY(i) - mn[1]) / h);
-    }
-  } else weltUV(g);
-  return g.toNonIndexed();
-}
-
-function rampenGeo(c) {
-  const [x0, , z0] = c.min, [x1, , z1] = c.max;
-  const H = (x, z) => c.a * x + c.b * z + c.c;
-  const yb = Math.min(c.yu, c.yo) - 0.001;
-  const P = {
-    a: [x0, yb, z0], b: [x1, yb, z0], cc: [x1, yb, z1], d: [x0, yb, z1],
-    A: [x0, H(x0, z0), z0], B: [x1, H(x1, z0), z0], C: [x1, H(x1, z1), z1], D: [x0, H(x0, z1), z1],
-  };
-  const quads = [['A', 'D', 'C', 'B'], ['a', 'b', 'B', 'A'], ['b', 'cc', 'C', 'B'], ['cc', 'd', 'D', 'C'], ['d', 'a', 'A', 'D']];
-  const pos = [];
-  for (const [p, q, r, s] of quads) {
-    for (const k of [p, q, r, p, r, s]) pos.push(...(k === 'cc' ? P.cc : P[k]));
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
-  g.computeVertexNormals();
-  // Dreiecke ohne Höhe (Rampen-Spitze) bleiben, sind unsichtbar. Normalen nach außen sicherstellen:
-  const n = g.attributes.normal, p = g.attributes.position;
-  const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-  for (let i = 0; i < p.count; i += 3) {
-    const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3 - mx, cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3 - mz;
-    const cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3 - (yb + 0.5);
-    const dot = n.getX(i) * cx + n.getY(i) * cy + n.getZ(i) * cz;
-    if (dot < 0) { // Dreieck umdrehen
-      for (const arr of [p]) { const tx = arr.getX(i + 1), ty = arr.getY(i + 1), tz = arr.getZ(i + 1); arr.setXYZ(i + 1, arr.getX(i + 2), arr.getY(i + 2), arr.getZ(i + 2)); arr.setXYZ(i + 2, tx, ty, tz); }
-    }
-  }
-  g.computeVertexNormals();
-  weltUV(g);
-  return g;
-}
+function boxGeo(mn, mx) { const [w, h, d] = [0, 1, 2].map((i) => mx[i] - mn[i]); return new THREE.BoxGeometry(w, h, d).translate((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2); }

@@ -1,8 +1,8 @@
 // Leistungstest: feste Kamerafahrt durch den Rohbau mit Schüssen, Schnellbeton und Sprengung.
 // Misst Bilder pro Sekunde, 1-%-Tief, schlechtestes Bild, JS-Zeit, Draw Calls und Dreiecke.
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.4.4';
-import { ein } from './eingabe.js?v=0.4.4';
+import { E } from './einstellungen.js?v=0.5.0';
+import { ein } from './eingabe.js?v=0.5.0';
 
 const DAUER = 24;        // Sekunden gemessen
 const VORLAUF = 2;       // Sekunden Aufwärmen (nicht gemessen)
@@ -86,13 +86,7 @@ export class Leistung {
     const sp = this.spiel, o = sp.augePos(), d = sp.blickRichtung();
     const h = sp.welt.strahl(o, d, 18); const punkt = o.clone().addScaledVector(d, h ? h.t - 0.3 : 8);
     const n = d.clone().negate();
-    for (let i = 0; i < 70; i++) {
-      const v = new THREE.Vector3((Math.random() - 0.5) * 8, 2 + Math.random() * 4, (Math.random() - 0.5) * 8).addScaledVector(n, 3);
-      sp.effekte.brockenWurf(punkt.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 2 - 0.5, (Math.random() - 0.5) * 2)), v, 0.06 + Math.random() * 0.16, 0x9a9690);
-    }
-    for (let i = 0; i < 46; i++) sp.effekte.teilchen({ p: punkt.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 2.6 - 0.8, (Math.random() - 0.5) * 3)), v: new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 1.5, (Math.random() - 0.5) * 4), leben: 2.2 + Math.random(), g: -0.15, groesse: 0.8 + Math.random() * 0.6, wachs: 0.9, farbe: [0.62, 0.6, 0.56], alpha: 0.5, zieh: 1.6 });
-    for (let i = 0; i < 30; i++) sp.effekte.funke(punkt, new THREE.Vector3((Math.random() - 0.5) * 16, Math.random() * 10, (Math.random() - 0.5) * 16), 0.4 + Math.random() * 0.4);
-    sp.effekte.licht(punkt.clone().addScaledVector(n, 0.6), 0xffa040, 40, 18, 0.35);
+    sp.effekte.explosion(punkt, n);
     sp.ton.spielen('explosion', { pos: punkt, laut: 1.0, ref: 6, hall: 0.8 });
     sp.geraeusch(punkt, 45, 'explosion');
   }

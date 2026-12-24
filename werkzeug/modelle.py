@@ -1,264 +1,313 @@
-import bpy, math, sys, os
-from mathutils import Vector, Euler
-OUT = sys.argv[sys.argv.index('--')+1]
+# Alle Modelle per Blender-Python (bpy 5.3), eigene Formen, Texturen gebacken (Farbe mit Kantenabrieb und Schmutz, Rauheit/Metall/Leuchten).
+# /opt/bpyenv/bin/python werkzeug/modelle.py -- assets [hauer bot kartusche ...]
+# Achsen in Blender: Y vorn, Z oben, X rechts
+import bpy, bmesh, math, sys, os
+from mathutils import Vector, Matrix
+A = sys.argv[sys.argv.index('--') + 1:]; OUT = os.path.abspath(A[0]); NUR = A[1:]
 os.makedirs(OUT, exist_ok=True)
 
-def reset():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-
-MATS = {}
-def mat(name, rgb, rough=0.5, metal=0.0, emit=None, alpha=1.0):
-    if name in MATS: return MATS[name]
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    b = m.node_tree.nodes.get('Principled BSDF')
-    b.inputs['Base Color'].default_value = (*rgb, 1)
-    b.inputs['Roughness'].default_value = rough
-    b.inputs['Metallic'].default_value = metal
-    if emit:
-        b.inputs['Emission Color'].default_value = (*emit, 1)
-        b.inputs['Emission Strength'].default_value = 3.0
-    if alpha < 1:
-        b.inputs['Alpha'].default_value = alpha
-        m.blend_method = 'BLEND' if hasattr(m,'blend_method') else None
-    MATS[name] = m
-    return m
-
 def srgb(h):
-    h = h.lstrip('#'); c = [int(h[i:i+2],16)/255 for i in (0,2,4)]
-    return tuple(((x+0.055)/1.055)**2.4 if x>0.04045 else x/12.92 for x in c)
-
-def finish(o, m, bevel=0.0, seg=2, parent=None):
-    o.data.materials.append(m)
-    if bevel > 0:
-        md = o.modifiers.new('bev','BEVEL'); md.width = bevel; md.segments = seg
-        md.limit_method = 'ANGLE'
-    for p in o.data.polygons: p.use_smooth = False
-    if parent: par(o, parent)
-    return o
-
-def box(name, c, s, m, bevel=0.004, rot=(0,0,0), parent=None, seg=2):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=c, rotation=[math.radians(r) for r in rot])
-    o = bpy.context.object; o.name = name; o.scale = s
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    return finish(o, m, bevel, seg, parent)
-
-def cyl(name, c, r, depth, m, axis='Y', verts=16, bevel=0.002, parent=None):
-    rot = {'Y':(math.radians(90),0,0),'X':(0,math.radians(90),0),'Z':(0,0,0)}[axis]
-    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=depth, location=c, rotation=rot)
-    o = bpy.context.object; o.name = name
-    o2 = finish(o, m, bevel, 1, parent)
-    for p in o.data.polygons: p.use_smooth = True
-    md = o.modifiers.new('ws','WEIGHTED_NORMAL') if False else None
-    return o2
-
-def sphere(name, c, r, m, parent=None, scale=(1,1,1)):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=r, location=c)
-    o = bpy.context.object; o.name = name; o.scale = scale
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    finish(o, m, 0, 1, parent)
+    h = h.lstrip('#'); c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return tuple(((x + 0.055) / 1.055) ** 2.4 if x > 0.04045 else x / 12.92 for x in c)
+# Name: Farbe, Rauheit, Metall, Kanten-Farbe, Kanten-Rauheit, Kanten-Metall, Kantenstärke, Leuchten
+STOFF = {
+    'lack': ('#34383d', .46, .55, '#9a9fa4', .3, 1, 1.0, 0), 'schwarz': ('#1d1f22', .62, .0, '#4a4d50', .5, 0, .55, 0), 'gummi': ('#141516', .85, .0, '#2b2c2e', .75, 0, .3, 0),
+    'stahl': ('#74797e', .34, 1, '#c9cdd0', .22, 1, .8, 0), 'brueniert': ('#23262a', .36, .9, '#8c9196', .28, 1, 1.0, 0), 'rost': ('#8a6048', .6, .75, '#c0a593', .35, 1, .8, 0),
+    'orange': ('#e85a14', .48, .05, '#c9b8a6', .4, .6, .7, 0), 'messing': ('#c79a45', .3, 1, '#e6c98a', .2, 1, .4, 0), 'weiss': ('#cfccc4', .6, 0, '#cfccc4', .6, 0, 0, 0),
+    'rot': ('#a8141c', .46, .1, '#b9a8a2', .36, .9, .75, 0), 'rot_d': ('#4e0c14', .55, .15, '#a39490', .4, .8, .7, 0), 'rahmen': ('#25282c', .45, .75, '#80858a', .3, 1, .8, 0), 'stoff': ('#26282b', .92, 0, '#37393c', .9, 0, .3, 0),
+    'visier': ('#ffc27a', .25, 0, '#ffc27a', .25, 0, 0, 1), 'glut': ('#ff3a18', .3, 0, '#ff3a18', .3, 0, 0, 1), 'holz': ('#8d673c', .62, 0, '#b08a5a', .7, 0, .6, 0), 'gelb': ('#d99a12', .5, .05, '#b9b09a', .4, .6, .7, 0),
+}
+def reset(): bpy.ops.wm.read_factory_settings(use_empty=True)
+def material(n):
+    if n in bpy.data.materials: return bpy.data.materials[n]
+    m = bpy.data.materials.new(n); m.use_nodes = True; return m
+def link(o): bpy.context.collection.objects.link(o); return o
+def aktiv(o):
+    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+def fertig(o, stoff, fase=0.0, seg=2, winkel=30):
+    o.data.materials.clear(); o.data.materials.append(material(stoff))
+    if fase > 0:
+        md = o.modifiers.new('f', 'BEVEL'); md.width = fase; md.segments = seg; md.limit_method = 'ANGLE'; md.angle_limit = math.radians(winkel); md.harden_normals = False
     for p in o.data.polygons: p.use_smooth = True
     return o
-
-def capsule(name, a, b, r, m, parent=None):
-    a, b = Vector(a), Vector(b)
-    d = b - a; L = d.length
-    bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=r, depth=L, location=(a+b)/2)
-    o = bpy.context.object; o.name = name
-    o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector((0,0,1)).rotation_difference(d.normalized())
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    finish(o, m, 0, 1, None)
+def netz(name, v, f):
+    me = bpy.data.meshes.new(name); me.from_pydata([tuple(x) for x in v], [], f); me.update()
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+    return link(bpy.data.objects.new(name, me))
+def profil(punkte, w, stoff, fase=.003, x=0, seg=2, achse='X', oben=1.0):
+    """Umriss (y,z) quer ausgezogen auf Breite w"""
+    n = len(punkte); v = [(x - w / 2, y, z) for y, z in punkte] + [(x + w / 2, y, z) for y, z in punkte]
+    f = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    return fertig(netz('p', v, f), stoff, fase, seg)
+def quer(punkte, y0, y1, stoff, fase=.003, seg=2, skala=1.0):
+    """Querschnitt (x,z) entlang y"""
+    n = len(punkte); cz = sum(p[1] for p in punkte) / n
+    v = [(x, y0, z) for x, z in punkte] + [(x * skala, y1, cz + (z - cz) * skala) for x, z in punkte]
+    f = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    return fertig(netz('q', v, f), stoff, fase, seg)
+def box(c, s, stoff, fase=.003, rot=(0, 0, 0), seg=2, oben=(1, 1), schub=(0, 0)):
+    """Kasten; oben = Verjüngung der Oberseite (x,y), schub = Versatz der Oberseite"""
+    X, Y, Z = [q / 2 for q in s]; v = []
+    for z in (-1, 1):
+        k = oben if z > 0 else (1, 1); d = schub if z > 0 else (0, 0)
+        for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)): v.append((x * X * k[0] + d[0], y * Y * k[1] + d[1], z * Z))
+    o = netz('b', v, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+    M = Matrix.Translation(c) @ Matrix.Rotation(math.radians(rot[2]), 4, 'Z') @ Matrix.Rotation(math.radians(rot[1]), 4, 'Y') @ Matrix.Rotation(math.radians(rot[0]), 4, 'X')
+    o.data.transform(M); return fertig(o, stoff, fase, seg)
+def rohr(a, b, r, stoff, r2=None, n=18, fase=.0012, seg=1):
+    a, b = Vector(a), Vector(b); d = b - a; r2 = r if r2 is None else r2
+    bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=n, radius1=r, radius2=r2, depth=d.length); me = bpy.data.meshes.new('r'); bm.to_mesh(me); bm.free()
+    me.transform(Matrix.Translation((a + b) / 2) @ Vector((0, 0, 1)).rotation_difference(d.normalized()).to_matrix().to_4x4()); return fertig(link(bpy.data.objects.new('r', me)), stoff, fase, seg, 40)
+def kugel(c, r, stoff, s=(1, 1, 1), n=20):
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=n, v_segments=n // 2 + 2, radius=r); me = bpy.data.meshes.new('k'); bm.to_mesh(me); bm.free()
+    me.transform(Matrix.Translation(c) @ Matrix.Diagonal((*s, 1))); return fertig(link(bpy.data.objects.new('k', me)), stoff)
+def schlauch(pts, r, stoff, n=8, teile=10):
+    """glatte Leitung durch Punkte"""
+    cu = bpy.data.curves.new('s', 'CURVE'); cu.dimensions = '3D'; sp = cu.splines.new('NURBS'); sp.points.add(len(pts) - 1)
+    for p, q in zip(sp.points, pts): p.co = (*q, 1)
+    sp.use_endpoint_u = True; sp.order_u = min(4, len(pts)); cu.resolution_u = teile; cu.bevel_depth = r; cu.bevel_resolution = max(1, n // 4 - 1); cu.use_fill_caps = True
+    o = link(bpy.data.objects.new('s', cu)); aktiv(o); bpy.ops.object.convert(target='MESH'); return fertig(bpy.context.object, stoff)
+def rippstahl(pts, r, stoff='rost'):
+    o = [schlauch(pts, r, stoff, 12, 12)]; me = o[0]; P = [Vector(p) for p in pts]
+    for i in range(len(P) - 1):
+        L = (P[i + 1] - P[i]).length; n = int(L / (r * 1.9)); d = (P[i + 1] - P[i]).normalized()
+        if len(P) > 2: break
+        for k in range(1, n): c = P[i] + d * (L * k / n); o.append(rohr(c - d * r * .22, c + d * r * .22, r * 1.16, stoff, n=12, fase=0))
+    return o
+def schraube(c, achse, r=.0042, stoff='stahl', h=.0022):
+    d = Vector(achse); c = Vector(c); return [rohr(c, c + d * h, r, stoff, n=12, fase=.0005), rohr(c + d * h, c + d * (h + .0002), r * .5, 'gummi', n=6, fase=0)]
+def text(t, c, gr, stoff, seite):
+    cu = bpy.data.curves.new('t', 'FONT'); cu.body = t; cu.size = gr; cu.extrude = .0004; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.space_character = 1.15; cu.resolution_u = 2
+    o = link(bpy.data.objects.new('t', cu)); aktiv(o); bpy.ops.object.convert(target='MESH'); o = bpy.context.object
+    o.data.transform(Matrix.Translation(c) @ Matrix.Rotation(math.radians(90 * seite), 4, 'Z') @ Matrix.Rotation(math.radians(90), 4, 'X')); return fertig(o, stoff)
+def ab(o, *weg):
+    """Körper abziehen (vor der Fase)"""
+    for w in weg:
+        for m in list(w.modifiers): w.modifiers.remove(m)
+        md = o.modifiers.new('ab', 'BOOLEAN'); md.operation = 'DIFFERENCE'; md.object = w; md.solver = 'EXACT'
+        while o.modifiers.find('ab') > 0: o.modifiers.move(o.modifiers.find('ab'), 0)
+        aktiv(o); bpy.ops.object.modifier_apply(modifier='ab'); bpy.data.objects.remove(w)
     for p in o.data.polygons: p.use_smooth = True
-    parts = [o]
-    for pnt in (a, b):
-        s = sphere(name+'_k', pnt, r, m); parts.append(s)
+    return o
+def flach(l):
+    r = []
+    for x in l: r += flach(x) if isinstance(x, (list, tuple)) else [x]
+    return r
+def zusammen(teile, name, ursprung=(0, 0, 0)):
+    teile = flach(teile)
+    for o in teile:
+        aktiv(o)
+        for m in list(o.modifiers): bpy.ops.object.modifier_apply(modifier=m.name)
     bpy.ops.object.select_all(action='DESELECT')
-    for p in parts: p.select_set(True)
-    bpy.context.view_layer.objects.active = o
-    bpy.ops.object.join()
-    if parent: par(o, parent)
-    return o
-
-def par(c, p):
-    bpy.context.view_layer.update()
-    mw = c.matrix_world.copy(); c.parent = p; c.matrix_world = mw
-
-def empty(name, c, parent=None):
-    e = bpy.data.objects.new(name, None); e.location = c
-    bpy.context.collection.objects.link(e)
-    if parent: par(e, parent)
+    for o in teile: o.select_set(True)
+    bpy.context.view_layer.objects.active = teile[0]; bpy.ops.object.join(); o = bpy.context.object; o.name = name; o.data.name = name
+    aktiv(o); bpy.ops.object.modifier_add(type='WEIGHTED_NORMAL'); o.modifiers[-1].keep_sharp = True; o.modifiers[-1].weight = 60
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(50)) if hasattr(bpy.ops.object, 'shade_smooth_by_angle') else None
+    for m in list(o.modifiers): bpy.ops.object.modifier_apply(modifier=m.name)
+    o.data.transform(Matrix.Translation(-Vector(ursprung))); o.location = ursprung; return o
+def leer(name, c, vater=None):
+    e = link(bpy.data.objects.new(name, None)); e.location = c
+    if vater: kind(e, vater)
     return e
+def kind(k, v): bpy.context.view_layer.update(); w = k.matrix_world.copy(); k.parent = v; k.matrix_world = w; bpy.context.view_layer.update()
 
-def join(objs, name):
+# ---------- Texturen backen ----------
+def stoff_knoten(n, bild, art, r, schmutz):
+    m = material(n); t = m.node_tree; t.nodes.clear(); N = lambda typ: t.nodes.new(typ); L = t.links.new
+    f, ra, me, kf, kr, km, ks, le = STOFF[n]
+    ziel = N('ShaderNodeTexImage'); ziel.image = bild; ziel.select = True; t.nodes.active = ziel
+    geo = N('ShaderNodeNewGeometry'); bev = N('ShaderNodeBevel'); bev.samples = 8; bev.inputs['Radius'].default_value = r
+    dot = N('ShaderNodeVectorMath'); dot.operation = 'DOT_PRODUCT'; L(bev.outputs[0], dot.inputs[0]); L(geo.outputs['Normal'], dot.inputs[1])
+    tc = N('ShaderNodeTexCoord'); no = N('ShaderNodeTexNoise'); no.inputs['Scale'].default_value = .9 / r; no.inputs['Detail'].default_value = 6; L(tc.outputs['Object'], no.inputs['Vector'])
+    gross = N('ShaderNodeTexNoise'); gross.inputs['Scale'].default_value = .12 / r; gross.inputs['Detail'].default_value = 4; L(tc.outputs['Object'], gross.inputs['Vector'])
+    def rech(op, a, b, klemm=False):
+        q = N('ShaderNodeMath'); q.operation = op; q.use_clamp = klemm
+        for i, x in enumerate((a, b)):
+            if isinstance(x, (int, float)): q.inputs[i].default_value = x
+            elif x is not None: L(x, q.inputs[i])
+        return q.outputs[0]
+    kante = rech('SUBTRACT', 1, dot.outputs['Value']); spitz = rech('GREATER_THAN', geo.outputs['Pointiness'], 0.497)
+    k = rech('MULTIPLY', kante, 14, True); k = rech('MULTIPLY', k, spitz); k = rech('MULTIPLY', k, rech('MULTIPLY', rech('SUBTRACT', no.outputs[0], .40), 7, True)); k = rech('MULTIPLY', k, rech('MULTIPLY', rech('SUBTRACT', gross.outputs[0], .36), 5, True)); k = rech('MULTIPLY', k, ks, True)
+    ao = N('ShaderNodeAmbientOcclusion'); ao.samples = 12; ao.inputs['Distance'].default_value = r * 9; dreck = rech('MULTIPLY', rech('SUBTRACT', 1, ao.outputs['AO']), schmutz, True)
+    mix = lambda fak, a, b: _mix(t, L, N, fak, a, b)
+    if art == 'farbe':
+        c = srgb(f); hell = mix(rech('MULTIPLY', gross.outputs[0], 1, True), (*[x * .86 for x in c], 1), (*[min(1, x * 1.14) for x in c], 1)); d = mix(dreck, hell, (*[x * .32 for x in c], 1)); aus = mix(k, d, (*srgb(kf), 1))
+    else:
+        rr = rech('ADD', rech('ADD', rech('MULTIPLY', rech('SUBTRACT', no.outputs[0], .5), .22), ra), rech('MULTIPLY', dreck, .25)); rr = rech('ADD', rech('MULTIPLY', rr, rech('SUBTRACT', 1, k)), rech('MULTIPLY', k, kr), True)
+        mm = rech('ADD', rech('MULTIPLY', me, rech('SUBTRACT', 1, k)), rech('MULTIPLY', k, km), True); co = N('ShaderNodeCombineColor'); co.inputs[0].default_value = le; L(rr, co.inputs[1]); L(mm, co.inputs[2]); aus = co.outputs[0]
+    e = N('ShaderNodeEmission'); L(aus, e.inputs[0]); o = N('ShaderNodeOutputMaterial'); L(e.outputs[0], o.inputs[0])
+def _mix(t, L, N, fak, a, b):
+    q = N('ShaderNodeMix'); q.data_type = 'RGBA'; L(fak, q.inputs[0])
+    for i, x in ((6, a), (7, b)):
+        if isinstance(x, tuple): q.inputs[i].default_value = x
+        else: L(x, q.inputs[i])
+    return q.outputs[2]
+def backen(objs, name, gr, r=.0035, schmutz=1.1, nr=None):
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 6; sc.cycles.use_denoising = False; sc.view_settings.view_transform = 'Standard'
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs:
         o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    for o in objs:
-        for md in list(o.modifiers):
-            bpy.context.view_layer.objects.active = o
-            bpy.ops.object.modifier_apply(modifier=md.name)
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in objs: o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    bpy.ops.object.join(); objs[0].name = name
-    return objs[0]
+        if not o.data.uv_layers: o.data.uv_layers.new(name='UVMap')
+    bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(58), island_margin=0.0025, area_weight=0.2, scale_to_bounds=False); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(margin=0.0025, rotate=True); bpy.ops.object.mode_set(mode='OBJECT')
+    stoffe = {s.material.name for o in objs for s in o.material_slots}; bilder = {}
+    for art in ('farbe', 'orm'):
+        g = gr if art == 'farbe' else (nr or gr // 2); b = bpy.data.images.new(name + '_' + art, g, g, alpha=False, float_buffer=False); b.colorspace_settings.name = 'sRGB' if art == 'farbe' else 'Non-Color'; bilder[art] = b
+        for s in stoffe: stoff_knoten(s, b, art, r, schmutz)
+        sc.render.bake.margin = 6; bpy.ops.object.select_all(action='DESELECT')
+        for o in objs: o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.bake(type='EMIT', use_clear=True); b.pack()
+    m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; p = t.nodes['Principled BSDF']; a = t.nodes.new('ShaderNodeTexImage'); a.image = bilder['farbe']; t.links.new(a.outputs[0], p.inputs['Base Color'])
+    q = t.nodes.new('ShaderNodeTexImage'); q.image = bilder['orm']; z = t.nodes.new('ShaderNodeSeparateColor'); t.links.new(q.outputs[0], z.inputs[0]); t.links.new(z.outputs[1], p.inputs['Roughness']); t.links.new(z.outputs[2], p.inputs['Metallic'])
+    for o in objs: o.data.materials.clear(); o.data.materials.append(m); [setattr(f, 'material_index', 0) for f in o.data.polygons]
+def raus(fn):
+    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, fn), export_format='GLB', export_apply=True, export_yup=True, export_image_format='WEBP', export_image_quality=88, export_tangents=False)
+    n = sum(len(o.data.loop_triangles) or (o.data.calc_loop_triangles() or len(o.data.loop_triangles)) for o in bpy.data.objects if o.type == 'MESH'); print(fn, n, 'Dreiecke', os.path.getsize(os.path.join(OUT, fn)) // 1024, 'KB')
+def spiegeln(f): return [f(-1), f(1)]
 
-def set_origin(o, p):
-    cur = bpy.context.scene.cursor.location.copy()
-    bpy.context.scene.cursor.location = p
-    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
-    bpy.context.view_layer.objects.active = o
-    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
-    bpy.context.scene.cursor.location = cur
-
-def fix_parents():
-    bpy.context.view_layer.update()
-    for o in bpy.data.objects:
-        pass
-
-def export(fn):
-    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, fn), export_format='GLB',
-        export_apply=True, export_yup=True, use_selection=False, export_extras=False)
-
-# Palette Vowfire
-GUN = srgb('#2a2d31'); POLY = srgb('#17191b'); STEEL = srgb('#5d6166'); ORANGE = srgb('#ff6a1a')
-CRIM = srgb('#b0122b'); CRIM_D = srgb('#5e0a18'); VISOR = srgb('#ffd2a0')
-
-# ---------- Sturmgewehr Hauer ----------
+# ---------- Sturmgewehr "Hauer" ----------
 def hauer():
-    reset(); MATS.clear()
-    mg = mat('Waffe_Metall', GUN, 0.38, 0.75); mp = mat('Waffe_Kunststoff', POLY, 0.7, 0.0)
-    ms = mat('Waffe_Stahl', STEEL, 0.3, 0.9); mo = mat('Waffe_Akzent', ORANGE, 0.45, 0.1)
-    mgl = mat('Visier_Glas', srgb('#9fd8ff'), 0.05, 0.0, alpha=0.25)
-    mdot = mat('Visier_Punkt', srgb('#ff3b1f'), 0.4, 0, emit=srgb('#ff3b1f'))
-    body = []
-    body.append(box('rec', (0,0.03,0), (0.056,0.32,0.085), mg, 0.006))
-    body.append(box('rec_low', (0,0.06,-0.05), (0.05,0.2,0.03), mg, 0.005))
-    body.append(box('rail', (0,0.05,0.053), (0.026,0.34,0.016), ms, 0.002))
-    for i in range(14):
-        body.append(box('rib%d'%i, (0,-0.1+i*0.022,0.063), (0.03,0.008,0.006), ms, 0.0))
-    body.append(box('hg', (0,0.305,0.0), (0.066,0.25,0.074), mp, 0.008, seg=3))
-    for i in range(5):
-        for sx in (-1,1):
-            body.append(box('vent%d%d'%(i,sx), (sx*0.0335,0.22+i*0.04,0.01), (0.004,0.026,0.018), mg, 0.0))
-    body.append(box('hg_top', (0,0.305,0.045), (0.024,0.25,0.012), ms, 0.002))
-    body.append(cyl('barrel', (0,0.5,0.008), 0.011, 0.16, ms))
-    body.append(cyl('brake', (0,0.6,0.008), 0.019, 0.06, mg, verts=8))
-    body.append(cyl('brake_ring', (0,0.572,0.008), 0.0205, 0.008, mo, verts=8))
-    body.append(box('stock_tube', (0,-0.19,0.012), (0.03,0.14,0.03), mg, 0.004))
-    body.append(box('stock', (0,-0.29,-0.012), (0.046,0.16,0.085), mp, 0.01, seg=3))
-    body.append(box('stock_cut', (0,-0.27,-0.012), (0.05,0.07,0.03), mg, 0.004))
-    body.append(box('butt', (0,-0.38,-0.02), (0.052,0.03,0.13), mp, 0.008))
-    body.append(box('butt_acc', (0,-0.395,-0.02), (0.054,0.006,0.11), mo, 0.002))
-    body.append(box('grip', (0,-0.055,-0.1), (0.034,0.045,0.115), mp, 0.008, rot=(-18,0,0), seg=3))
-    body.append(box('tguard', (0,0.0,-0.085), (0.012,0.09,0.008), mg, 0.002))
-    body.append(box('trig', (0,-0.005,-0.07), (0.006,0.008,0.025), ms, 0.0, rot=(15,0,0)))
-    body.append(box('port', (0.029,0.06,0.012), (0.004,0.07,0.024), POLYm if False else mp, 0.0))
-    body.append(box('stripe', (0.0285,-0.02,-0.02), (0.003,0.1,0.006), mo, 0.0))
-    body.append(box('stripe2', (-0.0285,-0.02,-0.02), (0.003,0.1,0.006), mo, 0.0))
-    body.append(box('magwell', (0,0.115,-0.065), (0.044,0.07,0.04), mg, 0.004))
-    # Visier (Rahmen + Glas)
-    body.append(box('sight_base', (0,0.02,0.072), (0.036,0.07,0.012), mg, 0.003))
-    body.append(box('sight_L', (-0.019,0.02,0.1), (0.005,0.06,0.05), mg, 0.002))
-    body.append(box('sight_R', (0.019,0.02,0.1), (0.005,0.06,0.05), mg, 0.002))
-    body.append(box('sight_T', (0,0.02,0.127), (0.043,0.06,0.006), mg, 0.002))
-    body.append(box('sight_hood', (0,0.045,0.127), (0.043,0.01,0.008), mo, 0.001))
-    body.append(box('front_post', (0,0.415,0.06), (0.008,0.012,0.03), mg, 0.001))
-    gun = join(body, 'hauer')
-    glas = box('visier_glas', (0,0.015,0.1), (0.033,0.002,0.046), mgl, 0.0)
-    par(glas, gun)
-    mag = join([box('mag', (0,0.12,-0.14), (0.032,0.06,0.13), mp, 0.006, rot=(14,0,0)),
-                box('mag_base', (0,0.105,-0.205), (0.038,0.07,0.015), mo, 0.004, rot=(14,0,0)),
-                box('mag_rib', (0.0165,0.12,-0.135), (0.003,0.03,0.09), mg, 0.0, rot=(14,0,0))], 'magazin')
-    set_origin(mag, (0,0.115,-0.085)); par(mag, gun)
-    vs = box('verschluss', (0.036,0.07,0.03), (0.016,0.022,0.012), ms, 0.003)
-    par(vs, gun)
-    empty('muendung', (0,0.64,0.008), gun)
-    empty('auswurf', (0.032,0.06,0.014), gun)
-    export('hauer.glb')
+    reset(); g = []
+    # Unterteil mit Magazinschacht
+    g.append(profil([(-.128, -.004), (-.128, -.030), (-.096, -.050), (-.02, -.054), (.066, -.056), (.072, -.092), (.150, -.098), (.158, -.052), (.176, -.034), (.176, -.004)], .046, 'lack', .0035, seg=3))
+    g.append(profil([(.066, -.080), (.066, -.100), (.156, -.106), (.156, -.086)], .052, 'schwarz', .0025))
+    # Oberteil: Querschnitt mit gebrochenen Kanten
+    ober = quer([(-.026, -.006), (.026, -.006), (.028, .004), (.028, .026), (.019, .043), (-.019, .043), (-.028, .026), (-.028, .004)], -.135, .186, 'lack', .0025)
+    g.append(ober); g.append(box((.0275, .068, .017), (.003, .080, .024), 'gummi', .001))
+    g.append(box((.0285, .068, .0045), (.004, .084, .0045), 'brueniert', .001))
+    g.append(profil([(.018, .026), (.030, .026), (.024, .008), (.018, .008)], .009, 'lack', .001, x=.0295)); g.append(rohr((.030, -.052, .018), (.045, -.066, .018), .0075, 'brueniert', n=14))
+    # Schiene oben
+    g.append(box((0, .150, .0455), (.0165, .56, .006), 'brueniert', .0008))
+    for i in range(27): g.append(box((0, -.118 + i * .0205, .0513), (.0212, .0105, .0062), 'brueniert', .0011, oben=(.8, 1), seg=1))
+    # Handschutz achteckig mit Langlöchern
+    achteck = [(-.018, -.034), (.018, -.034), (.031, -.019), (.031, .018), (.021, .038), (-.021, .038), (-.031, .018), (-.031, -.019)]
+    hg = quer(achteck, .190, .430, 'schwarz', .0025, 2); loecher = []
+    loecher.append(quer([(x * .86, z * .86 + .0005) for x, z in achteck], .182, .438, 'schwarz', 0))
+    for i in range(4):
+        y = .232 + i * .052
+        for s in (-1, 1): loecher.append(box((s * .031, y, 0), (.02, .034, .0115), 'schwarz', 0)); loecher.append(box((s * .027, y + .002, .029), (.022, .026, .008), 'schwarz', 0, rot=(0, s * 38, 0)))
+        loecher.append(box((0, y, -.034), (.0115, .034, .02), 'schwarz', 0))
+    g.append(ab(hg, *loecher)); g.append(quer([(x * 1.06, z * 1.06) for x, z in achteck], .186, .200, 'lack', .0015)); g.append(quer([(x * 1.04, z * 1.04) for x, z in achteck], .420, .434, 'orange', .0015))
+    # Lauf, Gasrohr, Mündungsbremse
+    g.append(rohr((0, .18, .006), (0, .60, .006), .0105, 'brueniert', n=20)); g.append(rohr((0, .19, .026), (0, .47, .026), .0052, 'stahl', n=12)); g.append(box((0, .468, .015), (.026, .036, .038), 'brueniert', .004)); g.append(schraube((.013, .468, .008), (1, 0, 0), .0035)); g.append(schraube((-.013, .468, .008), (-1, 0, 0), .0035))
+    br = rohr((0, .578, .006), (0, .640, .006), .0178, 'brueniert', n=24, fase=.0018); g.append(ab(br, *[box((0, .592 + i * .0135, .010), (.05, .0062, .016), 'brueniert', 0) for i in range(3)], rohr((0, .57, .006), (0, .65, .006), .0072, 'brueniert', n=14))); g.append(rohr((0, .566, .006), (0, .578, .006), .0162, 'orange', n=24))
+    # Bügel aus Rippstahl: Rebars Handschrift
+    for s in (-1, 1): g += rippstahl([(s * .0355, .205, -.012), (s * .0355, .418, -.012)], .0042)
+    for s in (-1, 1):
+        for y in (.212, .312, .410): g.append(box((s * .0335, y, -.012), (.008, .012, .0125), 'stahl', .001))
+    g += [schlauch([(0, .392, -.034), (0, .402, -.062), (0, .372, -.092), (0, .318, -.092), (0, .276, -.062), (0, .272, -.034)], .0072, 'rost', 14, 16)]
+    g.append(schlauch([(0, .388, -.080), (0, .372, -.0925), (0, .346, -.0935), (0, .318, -.0925), (0, .300, -.079)], .0102, 'gummi', 14, 14))
+    # Schaft: Rohr + Skelett
+    g.append(rohr((0, -.13, .014), (0, -.285, .014), .0145, 'brueniert', n=20))
+    for i in range(5): g.append(rohr((0, -.152 - i * .020, .014), (0, -.158 - i * .020, .014), .0158, 'brueniert', n=20))
+    sch = profil([(-.215, .037), (-.360, .037), (-.386, .030), (-.392, -.098), (-.372, -.104), (-.318, -.046), (-.228, -.020), (-.212, -.004)], .040, 'schwarz', .005, seg=3)
+    g.append(ab(sch, profil([(-.292, -.006), (-.366, -.006), (-.370, -.072), (-.326, -.028)], .08, 'schwarz', 0))); g.append(box((0, -.398, -.032), (.044, .018, .140), 'gummi', .005, seg=3))
+    for i in range(7): g.append(box((0, -.4075, .022 - i * .018), (.040, .004, .006), 'gummi', .001))
+    g.append(box((0, -.300, .0395), (.030, .115, .009), 'schwarz', .003)); g.append(box((.0205, -.250, .012), (.004, .048, .012), 'orange', .001)); g.append(box((-.0205, -.250, .012), (.004, .048, .012), 'orange', .001))
+    # Griff, Abzug
+    g.append(profil([(-.040, -.048), (-.098, -.048), (-.106, -.066), (-.122, -.150), (-.112, -.160), (-.072, -.160), (-.064, -.150), (-.056, -.112), (-.052, -.082), (-.036, -.066)], .032, 'schwarz', .007, seg=4))
+    for i in range(6): g.append(box((0, -.087 - i * .0032, -.084 - i * .0115), (.0345, .034, .0034), 'gummi', .0012, rot=(-14, 0, 0)))
+    g.append(schlauch([(0, -.040, -.053), (0, -.036, -.086), (0, .012, -.094), (0, .056, -.090), (0, .068, -.074)], .0034, 'brueniert', 8, 12)); g.append(schlauch([(0, .006, -.052), (0, .000, -.066), (0, .004, -.082)], .0036, 'stahl', 8, 8))
+    for s in (-1, 1): g.append(rohr((s * .0225, -.062, -.026), (s * .0285, -.062, -.026), .0062, 'brueniert', n=14)); g.append(box((s * .0285, -.054, -.026), (.004, .024, .0062), 'orange' if s < 0 else 'brueniert', .001, rot=(24, 0, 0)))
+    g.append(rohr((-.023, .044, -.040), (-.0275, .044, -.040), .0068, 'stahl', n=16)); g.append(box((-.026, -.012, -.026), (.004, .034, .012), 'brueniert', .0015))
+    for y, z in ((-.112, -.018), (.166, -.020)): g.append(schraube((.0228, y, z), (1, 0, 0), .0048, 'stahl')); g.append(schraube((-.0228, y, z), (-1, 0, 0), .0048, 'stahl'))
+    for y in (.202, .424): g.append(schraube((.0318, y, .008), (1, 0, 0), .003)); g.append(schraube((-.0318, y, .008), (-1, 0, 0), .003))
+    g.append(text('HAUER', (-.0284, .105, .012), .017, 'weiss', -1)); g.append(text('R-01', (-.0232, .012, -.036), .010, 'weiss', -1)); g.append(text('HAUER', (.0232, .010, -.030), .013, 'weiss', 1))
+    # Visier: offener Rahmen, dünner Rand, damit man daran vorbeisieht
+    g.append(box((0, .012, .059), (.030, .062, .010), 'lack', .002)); g.append(box((0, -.006, .068), (.034, .030, .013), 'lack', .0025)); g.append(rohr((.017, -.006, .069), (.0235, -.006, .069), .0062, 'brueniert', n=16)); g.append(rohr((-.017, .012, .060), (-.022, .012, .060), .0052, 'stahl', n=12))
+    ra = quer([(-.0225, .072), (.0225, .072), (.0225, .117), (.0155, .1255), (-.0155, .1255), (-.0225, .117)], .012, .034, 'lack', .0014); g.append(ab(ra, quer([(-.0197, .0755), (.0197, .0755), (.0197, .1155), (.0140, .1222), (-.0140, .1222), (-.0197, .1155)], 0, .05, 'lack', 0))); g.append(box((0, .023, .1263), (.022, .010, .0016), 'orange', .0004))
+    g.append(box((0, .4275, .0535), (.012, .012, .010), 'brueniert', .001))
+    gun = zusammen(g, 'hauer')
+    glas = zusammen([quer([(-.0195, .0757), (.0195, .0757), (.0195, .1153), (.0138, .1220), (-.0138, .1220), (-.0195, .1153)], .0225, .0235, 'stahl', 0)], 'visier_glas')
+    # Magazin, leicht gebogen
+    vorn, hint = [], []
+    for i in range(8): t = i / 7; w = t * .34; vorn.append((.150 + .30 * (1 - math.cos(w)) + .006, -.062 - .40 * math.sin(w))); hint.append((.080 + .30 * (1 - math.cos(w)), -.062 - .40 * math.sin(w) + t * .012))
+    m = [profil(hint + vorn[::-1], .0285, 'schwarz', .003, seg=2)]
+    for i in range(1, 7): a, b = vorn[i], hint[i]; m.append(box((0, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), (.0315, .058, .0045), 'schwarz', .0012, rot=(math.degrees(math.atan2(a[1] - b[1], a[0] - b[0])), 0, 0)))
+    e = ((vorn[7][0] + hint[7][0]) / 2, (vorn[7][1] + hint[7][1]) / 2); wi = math.degrees(math.atan2(vorn[7][1] - hint[7][1], vorn[7][0] - hint[7][0])); m.append(box((0, e[0], e[1] - .005), (.036, .086, .016), 'orange', .004, rot=(wi, 0, 0), seg=3))
+    for i in range(3): m.append(rohr((-.004, .094, -.055 - .0 * i), (-.004, .138, -.055), .0045, 'messing', r2=.003, n=10)) if i == 0 else None
+    m = [x for x in flach(m) if x]; mag = zusammen(m, 'magazin', (0, .115, -.085))
+    vs = zusammen([box((.0335, .040, .028), (.017, .014, .011), 'stahl', .003), box((.043, .040, .028), (.008, .020, .014), 'brueniert', .003), box((.0285, .066, .0195), (.004, .062, .012), 'stahl', .001)], 'verschluss')
+    backen([gun, mag, vs], 'hauer', 2048, .0028, 1.0)
+    mg = bpy.data.materials.new('Visier_Glas'); mg.use_nodes = True; glas.data.materials.clear(); glas.data.materials.append(mg)
+    for k in (mag, vs, glas): kind(k, gun)
+    leer('muendung', (0, .645, .006), gun); leer('auswurf', (.036, .066, .016), gun); raus('hauer.glb')
 
-# ---------- Bot ----------
+# ---------- Gegner ----------
 def bot():
-    reset(); MATS.clear()
-    mc = mat('Bot_Rot', CRIM, 0.55, 0.1); md = mat('Bot_Dunkel', CRIM_D, 0.6, 0.2)
-    mj = mat('Bot_Gelenk', srgb('#1b1c1f'), 0.5, 0.6); mv = mat('Bot_Visier', VISOR, 0.2, 0, emit=srgb('#ffb066'))
-    root = empty('bot', (0,0,0))
-    hip = join([box('becken', (0,0,0.98), (0.34,0.22,0.16), mj, 0.03, seg=3),
-                box('becken_p', (0,0.0,0.92), (0.3,0.2,0.08), md, 0.02)], 'becken')
-    par(hip, root)
-    torso = join([box('brust', (0,0,1.32), (0.48,0.3,0.46), mc, 0.05, seg=3),
-                  box('bauch', (0,0,1.09), (0.36,0.24,0.18), md, 0.03, seg=2),
-                  box('ruecken', (0,-0.2,1.32), (0.36,0.12,0.38), md, 0.03),
-                  box('brustplatte', (0,0.155,1.36), (0.3,0.02,0.2), md, 0.01),
-                  box('schulterL', (-0.28,0,1.5), (0.14,0.24,0.1), md, 0.03),
-                  box('schulterR', (0.28,0,1.5), (0.14,0.24,0.1), md, 0.03),
-                  box('hals', (0,0,1.58), (0.12,0.12,0.08), mj, 0.02)], 'rumpf')
-    set_origin(torso, (0,0,1.0)); par(torso, root)
-    head = join([box('helm', (0,0,1.72), (0.26,0.28,0.26), mc, 0.07, seg=4),
-                 box('visier', (0,0.135,1.73), (0.2,0.03,0.07), mv, 0.012, seg=2),
-                 box('kinn', (0,0.08,1.62), (0.16,0.1,0.06), md, 0.02),
-                 box('antenne', (0.11,-0.08,1.86), (0.015,0.015,0.08), mj, 0.004)], 'kopf')
-    set_origin(head, (0,0,1.6)); par(head, torso)
-    for s, nm in ((-1,'L'),(1,'R')):
-        ober = join([capsule('ob', (s*0.12,0,0.93), (s*0.12,0.0,0.56), 0.09, mc),
-                     box('knie', (s*0.12,0.085,0.53), (0.12,0.06,0.12), mj, 0.02)], 'bein_'+nm)
-        set_origin(ober, (s*0.12,0,0.95)); par(ober, root)
-        unter = join([capsule('ub', (s*0.12,0,0.5), (s*0.12,0,0.12), 0.075, md),
-                      box('fuss', (s*0.12,0.06,0.04), (0.13,0.28,0.08), mj, 0.02)], 'knie_'+nm)
-        set_origin(unter, (s*0.12,0,0.52)); par(unter, ober)
-        # Arme in Halteposition (Gewehr vorn)
-        sh = Vector((s*0.3,0,1.45))
-        el = Vector((s*0.24,0.22,1.25))
-        hd = Vector((s*0.06 if s>0 else -0.02, 0.42 if s<0 else 0.2, 1.24))
-        arm = join([capsule('oa', sh, el, 0.07, mc), capsule('ua', el, hd, 0.06, md),
-                    sphere('hand', hd, 0.065, mj)], 'arm_'+nm)
-        set_origin(arm, sh); par(arm, torso)
-    empty('waffe_halter', (0.05,0.2,1.27), torso)
-    export('bot.glb')
+    reset(); wurzel = leer('bot', (0, 0, 0))
+    becken = [box((0, 0, .965), (.27, .19, .13), 'rahmen', .02, seg=2, oben=(.86, .9)), box((0, .0, 1.02), (.30, .215, .045), 'stoff', .012), box((0, .108, .935), (.13, .035, .15), 'rot_d', .012, oben=(1.25, 1), schub=(0, .012)), box((0, -.105, .95), (.17, .035, .12), 'rot_d', .012)]
+    for s in (-1, 1): becken += [box((s * .155, .01, .965), (.05, .13, .13), 'stoff', .012), box((s * .165, .045, .98), (.03, .05, .06), 'rahmen', .008), rohr((s * .10, 0, .93), (s * .175, 0, .93), .055, 'rahmen', n=16, fase=.006)]
+    becken.append(box((0, .112, 1.02), (.05, .012, .034), 'stahl', .003)); B = zusammen(becken, 'becken', (0, 0, .98))
+    r = [quer([(-.115, 1.04), (.115, 1.04), (.17, 1.14), (.205, 1.30), (.19, 1.46), (.11, 1.54), (-.11, 1.54), (-.19, 1.46), (-.205, 1.30), (-.17, 1.14)], -.10, .095, 'rahmen', .02, 2)]
+    # Brustplatten links/rechts, schräg gestellt, mit Spalt
+    for s in (-1, 1):
+        r += [box((s * .098, .118, 1.385), (.180, .055, .215), 'rot', .016, rot=(-7, 0, -s * 11), oben=(.80, .75), schub=(-s * .008, -.008), seg=3), box((s * .080, .120, 1.215), (.135, .042, .095), 'rot_d', .012, rot=(6, 0, -s * 9), oben=(1.18, 1)), box((s * .165, .0, 1.24), (.055, .16, .20), 'rot_d', .014, rot=(0, s * 10, 0)),
+              box((s * .118, .1475, 1.42), (.075, .008, .012), 'rahmen', .002, rot=(-7, 0, -s * 11)), box((s * .118, .1495, 1.40), (.075, .008, .012), 'rahmen', .002, rot=(-7, 0, -s * 11)),
+              box((s * .13, -.02, 1.525), (.13, .20, .05), 'rot', .016, rot=(0, s * 18, 0)), schlauch([(s * .07, .10, 1.10), (s * .13, .13, 1.13), (s * .17, .09, 1.20), (s * .15, .03, 1.27)], .011, 'gummi', 8, 8)]
+    r += [box((0, .108, 1.36), (.030, .05, .25), 'rahmen', .006), box((0, .134, 1.455), (.042, .02, .042), 'visier', .006), box((0, .105, 1.105), (.15, .045, .06), 'stoff', .012), rohr((0, 0, 1.50), (0, .005, 1.625), .058, 'gummi', r2=.05, n=16)]
+    for i in range(3): r.append(rohr((0, .001, 1.548 + i * .022), (0, .001, 1.556 + i * .022), .064, 'rahmen', n=16))
+    # Rückenteil: Akku, Lüfter, Antenne
+    r += [box((0, -.145, 1.33), (.27, .12, .33), 'rahmen', .02, oben=(.85, .8), schub=(0, .012)), box((0, -.212, 1.36), (.18, .022, .20), 'rot_d', .010), rohr((0, -.220, 1.37), (0, -.232, 1.37), .062, 'rahmen', n=20), rohr((0, -.231, 1.37), (0, -.235, 1.37), .046, 'gummi', n=20)]
+    for s in (-1, 1): r += [rohr((s * .155, -.15, 1.17), (s * .155, -.15, 1.43), .036, 'stahl', n=16, fase=.008), box((s * .155, -.15, 1.30), (.08, .08, .03), 'rahmen', .006)]
+    r += [rohr((.10, -.17, 1.48), (.115, -.19, 1.78), .005, 'gummi', n=8), rohr((.115, -.19, 1.78), (.1155, -.1905, 1.795), .008, 'visier', n=8)]
+    R = zusammen(r, 'rumpf', (0, 0, 1.0))
+    # Kopf: Helm mit breitem Visierschlitz
+    helm = profil([(-.125, 1.655), (-.135, 1.74), (-.105, 1.815), (-.03, 1.845), (.055, 1.830), (.112, 1.785), (.130, 1.745), (.118, 1.690), (.095, 1.640), (.02, 1.622), (-.07, 1.625)], .205, 'rot', .032, seg=4)
+    k = [ab(helm, box((0, .125, 1.737), (.26, .075, .044), 'rot', 0)), box((0, .083, 1.737), (.176, .035, .043), 'gummi', .004), box((0, .098, 1.738), (.168, .014, .021), 'visier', .004), box((0, .098, 1.665), (.11, .065, .065), 'rahmen', .012, oben=(1.15, 1)), box((0, .128, 1.665), (.060, .012, .034), 'rot_d', .004), box((0, -.02, 1.848), (.036, .17, .022), 'rot_d', .007)]
+    for i in range(3): k.append(box((0, .1345, 1.655 + i * .010), (.044, .004, .0045), 'gummi', .001))
+    for s in (-1, 1): k += [rohr((s * .094, -.012, 1.715), (s * .124, -.012, 1.715), .044, 'rahmen', r2=.036, n=20, fase=.004), rohr((s * .123, -.012, 1.715), (s * .126, -.012, 1.715), .020, 'rot_d', n=16), box((s * .088, .062, 1.692), (.022, .095, .042), 'rot_d', .007, rot=(0, 0, -s * 9))]
+    k.append(rohr((-.112, -.05, 1.74), (-.118, -.06, 1.90), .0045, 'gummi', n=8)); K = zusammen(k, 'kopf', (0, 0, 1.6))
+    teile = [B, R, K]
+    for s, nm in ((-1, 'L'), (1, 'R')):
+        x = s * .12
+        o = [rohr((x, 0, .93), (x, 0, .56), .062, 'rahmen', r2=.046, n=16, fase=.008), kugel((x, 0, .93), .072, 'rahmen'), box((x + s * .012, .040, .765), (.135, .075, .27), 'rot', .018, rot=(3, 0, 0), oben=(1.05, 1.1), seg=3), box((x + s * .062, -.005, .77), (.032, .115, .22), 'rot_d', .010), box((x, -.052, .76), (.09, .03, .20), 'stoff', .010), box((x + s * .085, .012, .80), (.030, .075, .11), 'stoff', .008),
+             rohr((x - .056, 0, .53), (x + .056, 0, .53), .050, 'rahmen', n=18, fase=.005), rohr((x - .062, 0, .53), (x + .062, 0, .53), .026, 'stahl', n=14)]
+        O = zusammen(o, 'bein_' + nm, (x, 0, .95))
+        u = [rohr((x, 0, .52), (x, -.012, .13), .046, 'rahmen', r2=.036, n=16, fase=.006), box((x, .052, .535), (.105, .045, .115), 'rot', .016, oben=(.8, .8), schub=(0, -.008), seg=3), box((x, .040, .315), (.115, .060, .30), 'rot', .018, rot=(-3, 0, 0), oben=(1.08, 1.15), seg=3), box((x, .073, .33), (.035, .012, .24), 'rot_d', .004, rot=(-3, 0, 0)), box((x, -.045, .33), (.085, .05, .19), 'rot_d', .014), rohr((x + s * .045, -.030, .46), (x + s * .045, -.030, .20), .010, 'stahl', n=10),
+             rohr((x - .045, -.01, .115), (x + .045, -.01, .115), .040, 'rahmen', n=16, fase=.004), box((x, .045, .048), (.115, .275, .062), 'rahmen', .014, oben=(.86, .80), schub=(0, -.022)), box((x, .045, .014), (.122, .285, .028), 'gummi', .006), box((x, .115, .062), (.108, .11, .052), 'rot_d', .014, oben=(.9, .65), schub=(0, -.018))]
+        U = zusammen(u, 'knie_' + nm, (x, 0, .52)); sh, el, ha = Vector((s * .285, 0, 1.45)), Vector((s * .26, .20, 1.24)), Vector((.085, .215, 1.215) if s > 0 else (.045, .47, 1.245))
+        d1, d2 = (el - sh).normalized(), (ha - el).normalized()
+        a = [kugel(sh, .070, 'rahmen'), box(sh + Vector((s * .035, 0, .035)), (.135, .19, .135), 'rot', .030, rot=(0, s * 16, 0), oben=(.72, .72), seg=3), box(sh + Vector((s * .052, 0, -.045)), (.10, .165, .05), 'rot_d', .012, rot=(0, s * 10, 0)), rohr(sh, el, .043, 'rahmen', n=14), rohr(sh + d1 * .10, el - d1 * .035, .058, 'rot_d', r2=.052, n=14, fase=.008), kugel(el, .050, 'rahmen'),
+             rohr(el + d2 * .02, ha - d2 * .035, .052, 'rot', r2=.041, n=14, fase=.010), rohr(ha - d2 * .06, ha - d2 * .03, .046, 'gummi', n=14), kugel(ha, .042, 'gummi', (1, 1.15, .9)), box(ha + Vector((0, .012, .012)), (.060, .070, .045), 'rahmen', .012)]
+        for i in range(4): f = ha + Vector((-s * .012 + (.0), -.022 + i * .019, -.028)); a.append(rohr(f + Vector((s * .022, 0, 0)), f + Vector((-s * .020, 0, .006)), .0095, 'gummi', n=8, fase=.002))
+        AR = zusammen(a, 'arm_' + nm, tuple(sh)); teile += [O, U, AR]
+    backen(teile, 'bot', 1024, .0075, 1.05, 1024); N = {t.name: t for t in teile}
+    kind(B, wurzel); kind(R, wurzel); kind(K, R)
+    for nm in 'LR': kind(N['bein_' + nm], wurzel); kind(N['knie_' + nm], N['bein_' + nm]); kind(N['arm_' + nm], R)
+    leer('waffe_halter', (.085, .275, 1.30), R); raus('bot.glb')
 
-# ---------- Werkzeuge Rebar ----------
-def tools():
-    for fn in (kart, bolzen, hammer, ladung):
-        reset(); MATS.clear(); fn()
-
-def kart():
-    mg = mat('Grau', srgb('#8b8f93'), 0.6); mo = mat('Orange', ORANGE, 0.45); mk = mat('Schwarz', POLY, 0.7)
-    o = join([cyl('k', (0,0,0), 0.04, 0.2, mg, verts=20),
-              cyl('k2', (0,0.07,0), 0.042, 0.03, mo, verts=20),
-              cyl('k3', (0,-0.07,0), 0.042, 0.03, mo, verts=20),
-              cyl('d', (0,0.13,0), 0.015, 0.06, mk, verts=12),
-              box('ring', (0,-0.11,0), (0.05,0.012,0.05), mk, 0.004)], 'kartusche')
-    export('kartusche.glb')
-
-def bolzen():
-    mg = mat('Metall', GUN, 0.4, 0.7); mo = mat('Orange', ORANGE, 0.45); mk = mat('Schwarz', POLY, 0.7); ms = mat('Stahl', STEEL, 0.3, 0.9)
-    o = join([box('body', (0,0.03,0), (0.07,0.24,0.09), mo, 0.012, seg=3),
-              box('griff', (0,-0.05,-0.09), (0.045,0.06,0.13), mk, 0.01, rot=(-15,0,0)),
-              cyl('lauf', (0,0.2,0.0), 0.022, 0.14, mg, verts=12),
-              cyl('spitze', (0,0.29,0.0), 0.01, 0.06, ms, verts=8),
-              cyl('spule', (0.05,0.0,0.0), 0.04, 0.03, ms, axis='X', verts=18),
-              box('deckel', (0,0.03,0.055), (0.05,0.18,0.02), mg, 0.005)], 'bolzengeraet')
-    empty('spitze_punkt', (0,0.33,0), o)
-    export('bolzengeraet.glb')
-
+# ---------- Werkzeuge ----------
+def kartusche():
+    reset(); o = [rohr((0, -.075, 0), (0, .075, 0), .037, 'lack', n=28, fase=.003, seg=2), rohr((0, .05, 0), (0, .072, 0), .0395, 'orange', n=28), rohr((0, -.072, 0), (0, -.05, 0), .0395, 'orange', n=28), rohr((0, .075, 0), (0, .098, 0), .031, 'brueniert', r2=.020, n=24), rohr((0, .098, 0), (0, .124, 0), .013, 'stahl', n=16), rohr((0, .122, 0), (0, .130, 0), .017, 'orange', n=16), rohr((0, -.075, 0), (0, -.086, 0), .030, 'gummi', n=24)]
+    for i in range(6): w = i / 6 * 6.283; o.append(box((math.cos(w) * .037, 0, math.sin(w) * .037), (.008, .094, .010), 'schwarz', .002, rot=(0, -math.degrees(w), 0)))
+    o += [box((0, 0, .0395), (.026, .062, .006), 'weiss', .001), box((0, .015, .043), (.018, .008, .002), 'orange', 0), box((0, -.004, .043), (.018, .008, .002), 'glut', 0), schlauch([(.012, .11, 0), (.032, .115, .004), (.040, .092, .006), (.036, .070, .004)], .0024, 'stahl', 6, 8)]
+    K = zusammen(o, 'kartusche'); backen([K], 'kartusche', 512, .003); raus('kartusche.glb')
+def bolzengeraet():
+    reset(); o = [profil([(-.092, .030), (-.098, -.018), (-.070, -.044), (.030, -.044), (.052, -.034), (.150, -.034), (.156, .022), (.140, .046), (-.060, .050)], .058, 'orange', .008, seg=3), profil([(-.070, .044), (.120, .044), (.105, .064), (-.050, .064)], .040, 'schwarz', .005), profil([(-.030, -.040), (-.082, -.040), (-.106, -.136), (-.060, -.142), (-.040, -.075)], .036, 'gummi', .008, seg=3), schlauch([(0, -.030, -.044), (0, -.020, -.082), (0, .020, -.084), (0, .036, -.044)], .0045, 'brueniert', 8, 10), box((0, -.012, -.060), (.008, .010, .026), 'stahl', .002, rot=(12, 0, 0))]
+    o += [rohr((0, .150, .006), (0, .245, .006), .027, 'brueniert', n=22, fase=.003), rohr((0, .175, .006), (0, .188, .006), .031, 'orange', n=22), rohr((0, .245, .006), (0, .262, .006), .022, 'stahl', n=22), rohr((0, .25, .006), (0, .312, .006), .0085, 'stahl', n=14), rohr((0, .312, .006), (0, .342, .006), .013, 'stahl', r2=.001, n=14)]
+    for i in range(3): w = i / 3 * 6.283 + .5; o.append(box((math.cos(w) * .013, .305, .006 + math.sin(w) * .013), (.013, .030, .0035), 'stahl', .0008, rot=(0, -math.degrees(w), 0), oben=(1, .4)))
+    o += [rohr((.030, .01, -.002), (.060, .01, -.002), .046, 'lack', n=28, fase=.004), rohr((.060, .01, -.002), (.064, .01, -.002), .030, 'stahl', n=24)]
+    for i in range(6): o.append(rohr((.034 + i * .0044, .01, -.002), (.0375 + i * .0044, .01, -.002), .0475, 'stahl', n=26, fase=0))
+    o += [box((-.030, .03, .006), (.004, .10, .034), 'schwarz', .002), text('ANKER', (-.0322, .03, .006), .018, 'weiss', -1), box((0, -.078, .012), (.03, .034, .035), 'gummi', .004)]
+    for y in (-.06, .11):
+        for s in (-1, 1): o.append(schraube((s * .029, y, .020), (s, 0, 0), .0045))
+    K = zusammen(o, 'bolzengeraet'); backen([K], 'bolzengeraet', 1024, .003); leer('spitze_punkt', (0, .345, .006), K); raus('bolzengeraet.glb')
 def hammer():
-    mg = mat('Metall', STEEL, 0.35, 0.85); mo = mat('Orange', ORANGE, 0.45); mk = mat('Schwarz', POLY, 0.7)
-    o = join([cyl('stiel', (0,0,0.0), 0.018, 0.7, mk, axis='Z', verts=10),
-              cyl('griffband', (0,0,-0.25), 0.022, 0.18, mo, axis='Z', verts=10),
-              box('kopf', (0,0,0.38), (0.22,0.09,0.09), mg, 0.012, seg=2)], 'hammer')
-    export('hammer.glb')
+    reset(); o = [rohr((0, 0, -.36), (0, 0, .33), .0155, 'holz', r2=.0175, n=18, fase=.004), rohr((0, 0, -.37), (0, 0, -.12), .0195, 'gummi', n=18, fase=.004)]
+    for i in range(9): o.append(rohr((0, 0, -.35 + i * .026), (0, 0, -.342 + i * .026), .0212, 'gummi', n=18, fase=.002))
+    kopf = quer([(-.040, .335), (.040, .335), (.047, .345), (.047, .415), (.040, .425), (-.040, .425), (-.047, .415), (-.047, .345)], -.075, .075, 'lack', .005, 3); o.append(kopf)
+    for s in (-1, 1): o += [quer([(-.036, .340), (.036, .340), (.043, .350), (.043, .410), (.036, .420), (-.036, .420), (-.043, .410), (-.043, .350)], min(s * .070, s * .105), max(s * .070, s * .105), 'stahl', .008, 3)]
+    o += [rohr((0, 0, .30), (0, 0, .338), .026, 'orange', n=18), rohr((0, 0, .424), (0, 0, .434), .017, 'stahl', n=16), box((.0475, 0, .38), (.002, .075, .028), 'orange', .0005), box((-.0475, 0, .38), (.002, .075, .028), 'orange', .0005)]
+    K = zusammen(o, 'hammer'); K.data.transform(Matrix.Rotation(math.radians(90), 4, 'Z')); backen([K], 'hammer', 1024, .004); raus('hammer.glb')
+def sprengladung():
+    reset(); o = [box((0, 0, 0), (.20, .046, .14), 'lack', .008, seg=3)]
+    for s in (-1, 1):
+        for i in (-1, 1): o.append(rohr((s * .048 - .040, .026, i * .034), (s * .048 + .040, .026, i * .034), .024, 'orange', n=18, fase=.004))
+        o += [box((s * .072, .012, 0), (.018, .062, .148), 'gummi', .004), box((s * .094, -.012, .058), (.026, .02, .022), 'stahl', .004), box((s * .094, -.012, -.058), (.026, .02, .022), 'stahl', .004)]
+    o += [box((0, .046, .004), (.082, .026, .066), 'schwarz', .005, seg=3), box((0, .060, .014), (.052, .004, .024), 'glut', .001), box((-.018, .060, -.014), (.012, .005, .010), 'orange', .001), box((.0, .060, -.014), (.012, .005, .010), 'stahl', .001), box((.018, .060, -.014), (.012, .005, .010), 'stahl', .001), rohr((.055, .035, .05), (.055, .035, .135), .003, 'gummi', n=8), rohr((.055, .035, .135), (.055, .035, .141), .005, 'glut', n=8)]
+    o += [schlauch([(-.038, .048, .02), (-.062, .062, .04), (-.074, .050, .034), (-.070, .036, .034)], .0028, 'rot', 6, 8), schlauch([(.038, .048, -.01), (.060, .064, -.03), (.074, .050, -.036), (.070, .036, -.034)], .0028, 'gelb', 6, 8)]
+    K = zusammen(o, 'sprengladung'); backen([K], 'sprengladung', 512, .003); raus('sprengladung.glb')
 
-def ladung():
-    mg = mat('Metall', GUN, 0.45, 0.6); mo = mat('Orange', ORANGE, 0.45); mk = mat('Schwarz', POLY, 0.7)
-    md = mat('Anzeige', srgb('#ff2a1a'), 0.3, 0, emit=srgb('#ff2a1a'))
-    o = join([box('block', (0,0,0), (0.2,0.06,0.14), mo, 0.01, seg=2),
-              box('band1', (-0.06,0.0,0), (0.02,0.065,0.145), mk, 0.002),
-              box('band2', (0.06,0.0,0), (0.02,0.065,0.145), mk, 0.002),
-              box('zuender', (0,0.04,0.02), (0.08,0.03,0.06), mg, 0.006),
-              box('anzeige', (0,0.056,0.03), (0.05,0.004,0.022), md, 0.0),
-              cyl('ant', (0.07,0.04,0.09), 0.004, 0.08, mk, axis='Z', verts=6)], 'sprengladung')
-    export('sprengladung.glb')
-
-hauer(); bot(); tools()
-print('OK', os.listdir(OUT))
+for f in (hauer, bot, kartusche, bolzengeraet, hammer, sprengladung):
+    if not NUR or f.__name__ in NUR: f()

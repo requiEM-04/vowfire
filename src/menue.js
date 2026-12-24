@@ -1,11 +1,9 @@
-// Menüs: Hauptmenü, Pause, Einstellungen, Steuerung, Rundenende, Testtafel, Helden-Vorschau
-import * as THREE from 'three';
-import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.4.4';
-import { ein, fangen } from './eingabe.js?v=0.4.4';
-import { klonen } from './modelle.js?v=0.4.4';
-import { HAUER } from './waffen_daten.js?v=0.4.4';
-import * as konto from './konto.js?v=0.4.4';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+// Menüs: Hauptmenü, Pause, Einstellungen, Steuerung, Rundenende, Testtafel
+import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.5.0';
+import { ein, fangen } from './eingabe.js?v=0.5.0';
+import { SYMBOLE, tastenName } from './hud.js?v=0.5.0';
+import { HAUER } from './waffen_daten.js?v=0.5.0';
+import * as konto from './konto.js?v=0.5.0';
 
 const $ = (id) => document.getElementById(id);
 const SCHIRME = ['menue', 'pause', 'einstellungen', 'steuerung', 'ende', 'konto'];
@@ -24,12 +22,12 @@ export class Menue {
     $('fang-hinweis').addEventListener('click', () => { $('fang-hinweis').classList.add('aus'); fangen(); });
     $('leinwand').addEventListener('click', () => { if (this.spiel.modus !== 'menue' && this.spiel.modus !== 'leistung' && !ein.gefangen && !this.spiel.ende && !SCHIRME.some((s) => this.offen(s))) fangen(); });
     addEventListener('keydown', (e) => { if (e.code === 'F2') { e.preventDefault(); this.testtafel(); } });
-    this.vorschauBauen();
+    this.heldBauen();
     this.kontoStarten();
   }
 
   offen(id) { return !$(id).classList.contains('aus'); }
-  zeigen(id) { for (const s of SCHIRME) $(s).classList.toggle('aus', s !== id && !(id === 'einstellungen' && s === this.zurueckZu && false)); if (id === 'menue') $('hud').classList.add('aus'); }
+  zeigen(id) { document.body.classList.toggle('im-menue', this.spiel.modus === 'menue'); for (const s of SCHIRME) $(s).classList.toggle('aus', s !== id); if (id === 'menue') $('hud').classList.add('aus'); }
   alleZu() { for (const s of SCHIRME) $(s).classList.add('aus'); }
 
   schwierigkeitZeigen() { $('schwierigkeit').querySelectorAll('button').forEach((b) => b.classList.toggle('an', b.dataset.w === E.schwierigkeit)); }
@@ -155,13 +153,13 @@ export class Menue {
     } else if (this.reiter === 'tasten') {
       for (const [akt, name] of Object.entries(TASTEN_NAMEN)) {
         const b = document.createElement('button'); b.className = 'taste-knopf'; b.textContent = codeName(E.tasten[akt]);
-        b.addEventListener('click', () => { b.classList.add('warte'); b.textContent = 'Taste drücken …'; ein.tasteWarten = (code) => { if (code !== 'Escape') E.tasten[akt] = code; speichern(); this.einstBauen(); }; });
+        b.addEventListener('click', () => { b.classList.add('warte'); b.textContent = 'Taste drücken …'; ein.tasteWarten = (code) => { if (code !== 'Escape') { const alt = Object.keys(E.tasten).find((k) => k !== akt && E.tasten[k] === code); if (alt) E.tasten[alt] = E.tasten[akt]; E.tasten[akt] = code; } speichern(); this.einstBauen(); this.nachAenderung(); }; });
         zeile(name, b);
       }
       const r = document.createElement('button'); r.className = 'taste-knopf'; r.textContent = 'Alles zurücksetzen';
       r.addEventListener('click', () => { zuruecksetzen(); this.einstBauen(); this.nachAenderung(); }); box.append(r);
     }
-    this.nachAenderung = () => { this.spiel.ton.lautstaerke(); this.spiel.grafikAnwenden(); this.spiel.hud.letzteAusbreitung = -1; };
+    this.nachAenderung = () => { this.spiel.ton.lautstaerke(); this.spiel.grafikAnwenden(); this.spiel.hud.tastenZeigen(); this.heldBauen(); this.spiel.hud.letzteAusbreitung = -1; };
   }
   nachAenderung() { }
 
@@ -187,26 +185,9 @@ export class Menue {
     knopf('Runde neu', () => this.spiel.modusStart(this.spiel.modus === 'menue' ? 'raeumen' : this.spiel.modus));
   }
 
-  // ---------- Helden-Vorschau im Menü (Werkzeuge + Gewehr auf Drehteller) ----------
-  vorschauBauen() {
-    const c = $('held-vorschau');
-    try { this.vr = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true }); } catch (_) { return; }
-    this.vr.outputColorSpace = THREE.SRGBColorSpace; this.vr.toneMapping = THREE.ACESFilmicToneMapping; this.vr.setPixelRatio(Math.min(2, devicePixelRatio || 1));
-    this.vs = new THREE.Scene(); this.vs.environment = new THREE.PMREMGenerator(this.vr).fromScene(new RoomEnvironment(), 0.04).texture; this.vk = new THREE.PerspectiveCamera(30, c.width / c.height, 0.1, 20);
-    this.vk.position.set(0, 0.35, 2.3); this.vk.lookAt(0, 0.05, 0);
-    this.vs.add(new THREE.HemisphereLight(0xffffff, 0x404048, 1.6));
-    const d = new THREE.DirectionalLight(0xffe0c0, 2.4); d.position.set(2, 2, 2); this.vs.add(d);
-    const r = new THREE.DirectionalLight(0xff8a3d, 1.6); r.position.set(-2, 0.5, -2); this.vs.add(r);
-    this.teller = new THREE.Group(); this.vs.add(this.teller);
-    const g = klonen('hauer'); g.scale.setScalar(1.6); g.rotation.y = Math.PI / 2; g.position.y = 0.12; this.teller.add(g);
-    const teile = [['kartusche', [0.55, -0.12, 0.25], 1.6], ['bolzengeraet', [-0.55, -0.1, 0.2], 1.4], ['hammer', [0, -0.05, -0.5], 0.9], ['sprengladung', [0.1, -0.2, 0.55], 1.6]];
-    for (const [n, p, s] of teile) { const m = klonen(n); m.position.set(...p); m.scale.setScalar(s); m.rotation.y = Math.random() * 6; this.teller.add(m); }
-    this.vorschauZeit = 0;
-  }
-
-  bild(dt) {
-    if (!this.vr || !this.offen('menue')) return;
-    this.vorschauZeit += dt; this.teller.rotation.y = this.vorschauZeit * 0.35;
-    this.vr.render(this.vs, this.vk);
+  // ---------- Fähigkeiten im Menü ----------
+  heldBauen() {
+    $('faehigkeit-liste').innerHTML = [['beton', 'Schnellbeton', 'Kartusche schäumt zu hüfthoher Deckung auf. 2 Ladungen.'], ['anker', 'Ankerbolzen', 'Stahlseil an Wand oder Decke zieht dich hin.'], ['klopf', 'Klopfprobe', 'Zeigt Gegner auf deiner Ebene durch Wände. Sie hören dich.'], ['abriss', 'Abriss', 'Ulti. Sprengt Bruchwände und Deckung auf.']]
+      .map(([k, n, t]) => `<div><div class="symbol">${SYMBOLE[k]}</div><div><b><kbd>${tastenName(E.tasten[k])}</kbd>${n}</b><i>${t}</i></div></div>`).join('');
   }
 }

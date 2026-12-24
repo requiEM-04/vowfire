@@ -1,8 +1,8 @@
 // Rebar, Kampfingenieurin: C Schnellbeton, Q Ankerbolzen, E Klopfprobe, X Abriss (Ulti)
 import * as THREE from 'three';
-import { tasteFrisch } from './eingabe.js?v=0.4.4';
-import { klonen } from './modelle.js?v=0.4.4';
-import { boxGeo } from './welt.js?v=0.4.4';
+import { tasteFrisch } from './eingabe.js?v=0.5.0';
+import { klonen, freigeben } from './modelle.js?v=0.5.0';
+import { lichtMaterial } from './material.js?v=0.5.0';
 
 export const REBAR = {
   beton: { ladungen: 2, nachladen: 20, breite: 2.4, hoehe: 1.1, tiefe: 0.5, hp: 600, dauer: 25, wurf: 13 },
@@ -22,25 +22,30 @@ export class Rebar {
     const vm = spiel.waffe.szene;
     this.werkzeuge = {};
     for (const n of ['kartusche', 'bolzengeraet', 'hammer', 'sprengladung']) {
-      const g = new THREE.Group(); const m = klonen(n); g.add(m); g.visible = false; vm.add(g); this.werkzeuge[n] = g;
+      const g = new THREE.Group(); const m = klonen(n, spiel.waffe.probe); g.add(m); g.visible = false; vm.add(g); this.werkzeuge[n] = g;
     }
     // Seil + Bolzen in der Welt
-    this.seil = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 6).translate(0, 0.5, 0).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.8, roughness: 0.35 }));
+    this.seil = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 6).translate(0, 0.5, 0).rotateX(Math.PI / 2), lichtMaterial(new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.8, roughness: 0.35 }), 'probe'));
     this.seil.visible = false; spiel.szene.add(this.seil);
-    this.bolzen = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.012, 0.18, 8).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xff6a1a, metalness: 0.4, roughness: 0.4 }));
+    this.bolzen = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.012, 0.18, 8).rotateX(Math.PI / 2), lichtMaterial(new THREE.MeshStandardMaterial({ color: 0xff6a1a, metalness: 0.4, roughness: 0.4 }), 'probe', { probe: this.seil.material.userData.probe }));
     this.bolzen.visible = false; spiel.szene.add(this.bolzen);
-    this.betonMat = new THREE.MeshStandardMaterial({ map: spiel.welt.raster, color: 0xd8d2c4, roughness: 0.95 });
+    this.betonMat = this.neuerBeton(); this.blockGeo = {};
   }
+
+  neuerBeton() { const t = this.spiel.welt.tex; return lichtMaterial(new THREE.MeshStandardMaterial({ map: t.estrich, normalMap: t.estrich_n, color: 0xffffff, roughness: 1, normalScale: new THREE.Vector2(1.6, 1.6) }), 'probe', { gepackt: true }); }
 
   neu() {
     for (const b of this.bloecke) this.blockWeg(b, true);
-    for (const w of this.wuerfe) this.spiel.szene.remove(w.m);
-    if (this.ladung) { this.spiel.szene.remove(this.ladung.m); this.ladung = null; }
+    for (const w of this.wuerfe) this.weg(w.m);
+    if (this.ladung) { this.weg(this.ladung.m); this.ladung = null; }
     this.bloecke = []; this.wuerfe = [];
     this.betonLadungen = REBAR.beton.ladungen; this.betonUhr = 0; this.ankerUhr = 0; this.klopfUhr = 0;
     this.klopfen = null; this.werkzeug = null; this.seil.visible = this.bolzen.visible = false;
     for (const g of Object.values(this.werkzeuge)) g.visible = false;
   }
+
+  weg(m) { this.spiel.szene.remove(m); freigeben(m); }
+  licht(probe, p, weich = 1) { const w = this.spiel.welt.proben; if (w) w.setzen(probe, p.x, p.y + 0.2, p.z, weich); }
 
   aktiv() { return !!this.werkzeug && this.werkzeugZeit < this.werkzeugDauer; }
 
@@ -88,21 +93,21 @@ export class Rebar {
       const w = this.wuerfe[i]; w.t += dt;
       w.alt.copy(w.p); w.v.y -= 12 * dt; w.p.addScaledVector(w.v, dt);
       const d = new THREE.Vector3().subVectors(w.p, w.alt); const L = d.length();
-      w.m.position.copy(w.p); w.m.rotation.x += dt * 9; w.m.rotation.z += dt * 4;
+      w.m.position.copy(w.p); this.licht(w.m.userData.probe, w.p); w.m.rotation.x += dt * 9; w.m.rotation.z += dt * 4;
       if (L < 1e-6) continue; d.divideScalar(L);
       const h = sp.welt.strahl(w.alt, d, L + 0.05);
       if (h || w.t > 4) {
         if (h && h.normale[1] > 0.6) {
           const punkt = w.alt.clone().addScaledVector(d, h.t);
           this.blockSetzen(punkt, w.ri);
-          sp.szene.remove(w.m); this.wuerfe.splice(i, 1);
+          this.weg(w.m); this.wuerfe.splice(i, 1);
         } else if (h) {
           // abprallen
           const n = new THREE.Vector3(...h.normale);
           w.p.copy(w.alt).addScaledVector(d, Math.max(0, h.t - 0.05));
           w.v.reflect(n).multiplyScalar(0.4);
           sp.ton.spielen('einschlagMetall', { pos: w.p, laut: 0.3 });
-        } else { sp.szene.remove(w.m); this.wuerfe.splice(i, 1); }
+        } else { this.weg(w.m); this.wuerfe.splice(i, 1); this.betonLadungen = Math.min(REBAR.beton.ladungen, this.betonLadungen + 1); sp.hud.meldung('Kartusche weg · Ladung zurück'); }
       }
     }
   }
@@ -116,7 +121,8 @@ export class Rebar {
       m: 'beton', zer: true, stoff: 'beton', hp: B.hp, beton: true,
     };
     sp.welt.colliderHinzu(c);
-    const mesh = new THREE.Mesh(boxGeo([-bx / 2, 0, -bz / 2], [bx / 2, B.hoehe, bz / 2]), this.betonMat.clone());
+    const mesh = new THREE.Mesh(this.blockGeo[quer] ||= betonBlock(bx, B.hoehe, bz), this.neuerBeton());
+    this.licht(mesh.material.userData.probe, { x: punkt.x, y: punkt.y + 0.5, z: punkt.z });
     mesh.position.set(punkt.x, punkt.y, punkt.z); mesh.scale.set(0.3, 0.02, 0.3); mesh.castShadow = mesh.receiveShadow = true;
     sp.szene.add(mesh); c.mesh = mesh;
     this.bloecke.push({ c, mesh, t: 0, stufe: 0, endY: punkt.y + B.hoehe, bx, bz });
@@ -136,7 +142,7 @@ export class Rebar {
       if (b.t < 0.7) sp.schattenNeu(1);
       if (b.t < 1.4 && Math.random() < dt * 40) {
         const p = new THREE.Vector3(b.c.min[0] + Math.random() * b.bx, b.c.max[1], b.c.min[2] + Math.random() * b.bz);
-        sp.effekte.teilchen({ p, v: new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.9 + Math.random() * 0.6, (Math.random() - 0.5) * 0.4), leben: 1.1, g: -0.3, groesse: 0.25, wachs: 0.7, farbe: [0.92, 0.93, 0.95], alpha: 0.32, zieh: 1.2 });
+        sp.effekte.staub(p, new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.9 + Math.random() * 0.6, (Math.random() - 0.5) * 0.4), [0.92, 0.93, 0.95], { leben: 1.2, groesse: 0.22, wachs: 1.8, alpha: 0.3, zieh: 1.2, g: -0.2, ein: 0.1 });
       }
       // Farbe: frisch dunkler/feucht -> ausgehärtet hell
       const hart = Math.min(1, b.t / 1.5);
@@ -161,10 +167,10 @@ export class Rebar {
     const sp = this.spiel;
     if (!still) {
       this.abbroeckeln(b, 22);
-      for (let j = 0; j < 10; j++) sp.effekte.teilchen({ p: new THREE.Vector3(b.c.min[0] + Math.random() * b.bx, b.c.min[1] + Math.random(), b.c.min[2] + Math.random() * b.bz), v: new THREE.Vector3((Math.random() - 0.5), Math.random() * 0.6, (Math.random() - 0.5)), leben: 1.4, groesse: 0.5, wachs: 0.8, farbe: [0.75, 0.73, 0.68], alpha: 0.35, zieh: 1.5 });
+      for (let j = 0; j < 12; j++) sp.effekte.staub(new THREE.Vector3(b.c.min[0] + Math.random() * b.bx, b.c.min[1] + Math.random(), b.c.min[2] + Math.random() * b.bz), new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 0.8, (Math.random() - 0.5) * 2), [0.75, 0.73, 0.68], { leben: 1.8, groesse: 0.6, alpha: 0.4 });
     }
     sp.welt.colliderEntfernen(b.c); sp.effekte.loecherWeg(b.c);
-    sp.szene.remove(b.mesh);
+    sp.szene.remove(b.mesh); b.mesh.material.dispose();
   }
 
   // ---------- Q: Ankerbolzen ----------
@@ -195,7 +201,7 @@ export class Rebar {
     if (!(this.seilZeit > 0) || !this.anker) return;
     const sp = this.spiel; const von = sp.augePos().clone().add(new THREE.Vector3(0, -0.3, 0)).addScaledVector(sp.blickRichtung(), 0.3);
     const L = von.distanceTo(this.anker);
-    this.seil.position.copy(von); this.seil.lookAt(this.anker); this.seil.scale.set(1, 1, L); this.seil.visible = true;
+    this.seil.position.copy(von); this.seil.lookAt(this.anker); this.seil.scale.set(1, 1, L); this.seil.visible = true; this.licht(this.seil.material.userData.probe, von);
   }
 
   // ---------- E: Klopfprobe ----------
@@ -215,7 +221,8 @@ export class Rebar {
       sp.ton.spielen('hammer', { laut: 1 }); sp.ton.spielen('welle', { laut: 0.7 });
       sp.effekte.ringStart(pos, REBAR.klopf.weite);
       sp.kameraRuck(0.02);
-      for (let i = 0; i < 14; i++) sp.effekte.teilchen({ p: pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.05, (Math.random() - 0.5) * 1.2)), v: new THREE.Vector3((Math.random() - 0.5) * 2, 0.3, (Math.random() - 0.5) * 2), leben: 0.9, groesse: 0.3, wachs: 0.7, farbe: [0.7, 0.69, 0.66], alpha: 0.35, zieh: 2 });
+      for (let i = 0; i < 14; i++) sp.effekte.staub(pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.05, (Math.random() - 0.5) * 1.2)), new THREE.Vector3((Math.random() - 0.5) * 3, 0.5, (Math.random() - 0.5) * 3), [0.6, 0.59, 0.56], { leben: 0.9, groesse: 0.3, alpha: 0.4 });
+      const vor = sp.blickRichtung(); vor.y = 0; const am = pos.clone().addScaledVector(vor.normalize(), 0.7); am.y = sp.welt.boden(am.x, am.z, 0.1, pos.y + 0.5); if (am.y > -Infinity) sp.effekte.einschlag(am, [0, 1, 0], 'beton', null);
       let n = 0;
       for (const b of sp.bots) {
         if (b.tot || b.puppe) continue;
@@ -242,6 +249,7 @@ export class Rebar {
     const m = klonen('sprengladung'); m.position.copy(punkt).addScaledVector(n, 0.035);
     m.lookAt(punkt.clone().sub(n));
     sp.szene.add(m);
+    this.licht(m.userData.probe, punkt.clone().addScaledVector(n, 0.4));
     this.ladung = { m, c: h.c, punkt, n, t: 0, piep: 0 };
     this.werkzeugZeigen('sprengladung', 0.5);
     sp.ton.spielen('einrasten', { pos: punkt, laut: 0.8 });
@@ -253,7 +261,7 @@ export class Rebar {
     l.t += dt; l.piep -= dt;
     if (l.piep <= 0 && l.t < A.zuender) {
       sp.ton.spielen('piep', { pos: l.punkt, laut: 0.8, streu: 0, tonhoehe: 1 + l.t * 0.25 });
-      sp.effekte.licht(l.punkt.clone().addScaledVector(l.n, 0.3), 0xff2a1a, 3, 4, 0.12);
+      const v = l.punkt.clone().addScaledVector(l.n, 0.25); sp.effekte.licht(v, 0xff2a1a, 3, 4, 0.12); sp.effekte.schein(v, 0.7, [1.6, 0.25, 0.1], 0.12);
       l.piep = Math.max(0.09, 0.35 * (1 - l.t / A.zuender));
     }
     if (l.t >= A.zuender) { this.explosion(l); this.ladung = null; }
@@ -261,26 +269,15 @@ export class Rebar {
 
   explosion(l) {
     const sp = this.spiel, A = REBAR.abriss, c = l.c;
-    sp.szene.remove(l.m);
+    this.weg(l.m);
     // Wand / Deckung entfernen
     const mn = c.min.slice(), mx = c.max.slice();
     sp.welt.colliderEntfernen(c); sp.effekte.loecherWeg(c);
-    const b = this.bloecke.find((x) => x.c === c); if (b) { sp.szene.remove(b.mesh); this.bloecke.splice(this.bloecke.indexOf(b), 1); }
-    const farbe = c.bruch ? 0x9a9690 : 0xb4b6b8;
-    for (let i = 0; i < 70; i++) {
-      const p = new THREE.Vector3(mn[0] + Math.random() * (mx[0] - mn[0]), mn[1] + Math.random() * (mx[1] - mn[1]), mn[2] + Math.random() * (mx[2] - mn[2]));
-      const v = new THREE.Vector3().subVectors(p, l.punkt).normalize().multiplyScalar(4 + Math.random() * 6).addScaledVector(l.n, -3 - Math.random() * 4).add(new THREE.Vector3(0, 2 + Math.random() * 3, 0));
-      sp.effekte.brockenWurf(p, v, 0.06 + Math.random() * 0.16, farbe);
-    }
-    for (let i = 0; i < 46; i++) {
-      const p = l.punkt.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 2.6 - 0.8, (Math.random() - 0.5) * 3));
-      sp.effekte.teilchen({ p, v: new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 1.5, (Math.random() - 0.5) * 4), leben: 2.2 + Math.random(), g: -0.15, groesse: 0.8 + Math.random() * 0.6, wachs: 0.9, farbe: [0.62, 0.6, 0.56], alpha: 0.5, zieh: 1.6 });
-    }
-    for (let i = 0; i < 30; i++) sp.effekte.funke(l.punkt, new THREE.Vector3((Math.random() - 0.5) * 16, Math.random() * 10, (Math.random() - 0.5) * 16), 0.4 + Math.random() * 0.4);
-    sp.effekte.licht(l.punkt.clone().addScaledVector(l.n, 0.6), 0xffa040, 40, 18, 0.35);
+    const b = this.bloecke.find((x) => x.c === c); if (b) { sp.szene.remove(b.mesh); b.mesh.material.dispose(); this.bloecke.splice(this.bloecke.indexOf(b), 1); }
+    sp.effekte.explosion(l.punkt, l.n, { von: mn, bis: mx, farbe: c.stoff === 'ziegel' ? 0xd2cabb : c.stoff === 'holz' ? 0xa07a4a : 0x97948d });
     sp.ton.spielen('explosion', { pos: l.punkt, laut: 1.0, ref: 6, hall: 0.8 });
     const dSp = sp.spieler.pos.distanceTo(l.punkt);
-    sp.kameraRuck(Math.max(0, 0.05 * (1 - dSp / 25)));
+    sp.kameraRuck(Math.max(0, 0.06 * (1 - dSp / 25)));
     sp.geraeusch(l.punkt, 45, 'explosion');
     // Gegner bis 5 m: Schaden + taub
     for (const bot of sp.bots) {
@@ -324,4 +321,17 @@ export class Rebar {
     }
     if (this.werkzeug === 'sprengladung') { g.position.set(0.0, -0.22 + (1 - ein) * -0.1, -0.4); g.rotation.set(0.2, 0, 0); }
   }
+}
+
+// Block aus Schnellbeton: aufgequollene Oberfläche mit runden Kanten, unten breiter als oben
+function betonBlock(bx, h, bz) {
+  const g = new THREE.BoxGeometry(bx, h, bz, Math.round(bx * 7), 8, Math.round(bz * 7)).translate(0, h / 2, 0), p = g.attributes.position, uv = g.attributes.uv, nr = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), ax = Math.abs(nr.getX(i)), ay = Math.abs(nr.getY(i));
+    uv.setXY(i, (ax > 0.5 ? z : x) * 0.55, (ay > 0.5 ? z : y) * 0.55);
+    const f = (a, b) => Math.max(0, Math.abs(a) - (b - 0.09)) / 0.09, ex = f(x, bx / 2), ez = f(z, bz / 2), ey = Math.max(0, y - (h - 0.09)) / 0.09, rund = Math.max(0, Math.hypot(ex, ey, ez) - 1);
+    const beule = Math.sin(x * 9 + y * 5) * Math.sin(z * 11 - y * 7 + 1) * 0.014 + Math.sin(x * 23 + z * 19 + y * 17) * 0.006, k = 1 - rund * 0.075, u = 1 + Math.max(0, 0.18 - y) * 0.25;
+    p.setXYZ(i, x * (1 - rund * 0.03) * u + Math.sign(x) * beule * (ex > 0.99 ? 1 : 0), y * k + (ey > 0.99 ? beule : 0), z * (1 - rund * 0.14) * u + Math.sign(z) * beule * (ez > 0.99 ? 1 : 0));
+  }
+  g.computeVertexNormals(); return g;
 }

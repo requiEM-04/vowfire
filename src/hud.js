@@ -1,18 +1,22 @@
 // HUD: Fadenkreuz, Treffermarken, Richtungsbögen, Leben, Munition, Fähigkeiten, Meldungen, Schadenszahlen
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.4.4';
+import { E } from './einstellungen.js?v=0.5.0';
 
 const CACHE = {};
 const $ = (id) => CACHE[id] || (CACHE[id] = document.getElementById(id));
 function text(el, t) { t = String(t); if (el._t !== t) { el._t = t; el.textContent = t; } }
 function stil(el, k, v) { const key = '_s' + k; if (el[key] !== v) { el[key] = v; el.style[k] = v; } }
 
-const SYMBOLE = {
-  beton: '<svg viewBox="0 0 26 26"><path d="M3 20h20v3H3z M6 13h14v6H6z" fill="#e8e6e1"/><path d="M8 12c0-3 2-5 5-5s5 2 5 5" stroke="#ffb27a" stroke-width="2" fill="none"/></svg>',
-  anker: '<svg viewBox="0 0 26 26"><path d="M4 22L18 8" stroke="#e8e6e1" stroke-width="2.5"/><path d="M15 5l6 6-3 1-4-4z" fill="#ffb27a"/><circle cx="5" cy="21" r="2.5" fill="none" stroke="#e8e6e1" stroke-width="1.5"/></svg>',
-  klopf: '<svg viewBox="0 0 26 26"><path d="M12 4h10v6H12z" fill="#e8e6e1"/><path d="M16 10v10" stroke="#e8e6e1" stroke-width="2.5"/><path d="M2 23c4-3 18-3 22 0" stroke="#ffb27a" stroke-width="1.8" fill="none"/></svg>',
-  abriss: '<svg viewBox="0 0 26 26"><path d="M5 8h16v11H5z" fill="#ff8a3d"/><path d="M9 8v11M17 8v11" stroke="#222" stroke-width="2"/><path d="M13 3v5" stroke="#e8e6e1" stroke-width="1.5"/></svg>',
+export const SYMBOLE = {
+  beton: '<svg viewBox="0 0 32 32"><path d="M3 21h26v6H3z" fill="currentColor"/><path d="M6 19v-5l3-3 3 2 4-5 4 4 3-2 3 4v5z" fill="none" stroke="var(--akzent)" stroke-width="2.2" stroke-linejoin="bevel"/></svg>',
+  anker: '<svg viewBox="0 0 32 32"><path d="M4 28L20 12" stroke="currentColor" stroke-width="2.4" stroke-dasharray="4 2"/><path d="M17 8l7 7 5-12z" fill="var(--akzent)"/><path d="M13 13l6 6" stroke="currentColor" stroke-width="3"/></svg>',
+  klopf: '<svg viewBox="0 0 32 32"><path d="M9 3h16v8H9z" fill="currentColor"/><path d="M17 11v11" stroke="currentColor" stroke-width="3"/><path d="M8 29l4-4h10l4 4M2 29l5-8M30 29l-5-8" stroke="var(--akzent)" stroke-width="2.2" fill="none"/></svg>',
+  abriss: '<svg viewBox="0 0 32 32"><path d="M5 13h22v14H5z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M9 13v14M23 13v14" stroke="currentColor" stroke-width="2.4"/><path d="M13 18h6v5h-6zM16 10l-3-3 5-1-1-4 5 4" fill="var(--akzent)"/></svg>',
 };
+const KOPF = '<svg viewBox="0 0 16 16"><path d="M3 5l3-3h4l3 3v6l-2 3H5l-2-3z" fill="currentColor"/><path d="M4 6.5h8v2H4z" fill="#101214"/></svg>';
+
+const sp0 = (spiel) => spiel.waffe.w.magazin;
+export function tastenName(c) { return ({ Space: 'Leer', ControlLeft: 'Strg', ControlRight: 'Strg', ShiftLeft: 'Umsch', ShiftRight: 'Umsch', AltLeft: 'Alt' })[c] || String(c).replace(/^Key|^Digit/, ''); }
 
 export class Hud {
   constructor(spiel) {
@@ -22,16 +26,18 @@ export class Hud {
     this.boegen = []; this.zahlen = [];
     const f = $('faehigkeiten'); f.innerHTML = '';
     this.slots = {};
-    for (const [k, taste, name] of [['beton', 'C', 'BETON'], ['anker', 'Q', 'ANKER'], ['klopf', 'E', 'KLOPFEN'], ['abriss', 'X', 'ABRISS']]) {
+    for (const [k, name] of [['beton', 'Beton'], ['anker', 'Anker'], ['klopf', 'Klopfen'], ['abriss', 'Abriss']]) {
       const d = document.createElement('div'); d.className = 'faeh' + (k === 'abriss' ? ' ulti' : '');
-      d.innerHTML = `<div class="abkling"></div><span class="taste">${taste}</span><div class="symbol">${SYMBOLE[k]}</div><div class="name">${name}</div><div class="zeit"></div>` +
-        (k === 'beton' ? '<div class="ladungen"><i></i><i></i></div>' : '') + (k === 'abriss' ? '<div class="ulti-rauten">' + '<i></i>'.repeat(7) + '</div>' : '');
+      d.innerHTML = `<div class="kachel"><div class="abkling"></div><div class="symbol">${SYMBOLE[k]}</div><div class="zeit"></div></div><div class="fuss"><span class="taste"></span><span class="name">${name}</span></div>` +
+        (k === 'beton' ? '<div class="ladungen"><i></i><i></i></div>' : '') + (k === 'abriss' ? '<div class="ladungen punkte">' + '<i></i>'.repeat(7) + '</div>' : '');
       f.appendChild(d); this.slots[k] = d;
     }
-    this.kreuzZeichnen();
+    $('muni-striche').innerHTML = '<i></i>'.repeat(sp0(spiel)); this.striche = [...$('muni-striche').children]; this.koepfe = []; this.spur = 100;
+    this.tastenZeigen(); this.kreuzZeichnen();
   }
 
-  taste(name) { return name; }
+  // Tasten so anzeigen, wie sie eingestellt sind
+  tastenZeigen() { for (const [k, d] of Object.entries(this.slots)) d.querySelector('.taste').textContent = tastenName(E.tasten[k]); }
 
   kreuzZeichnen(ausbreitung = 0, ziel = this.kx, groesse = 160) {
     const k = E.kreuz, x = ziel, c = groesse / 2;
@@ -45,12 +51,8 @@ export class Hud {
   }
 
   treffer(art) {
-    // art: 'rumpf' | 'kopf' | 'kill'
-    const m = this.marke;
-    m.style.color = art === 'kopf' ? '#ffcc33' : art === 'kill' ? '#ff4433' : '#ffffff';
-    const s = art === 'kill' ? 46 : art === 'kopf' ? 38 : 30;
-    m.style.width = m.style.height = s + 'px';
-    m.style.opacity = 1; this.markeZeit = art === 'kill' ? 0.3 : 0.12;
+    // art: 'rumpf' | 'kopf' | 'kill'. Marke springt kurz auf und zieht sich zusammen
+    const m = this.marke; m.className = art; this.markeZeit = this.markeMax = art === 'kill' ? 0.42 : art === 'kopf' ? 0.2 : 0.14; this.markeGr = art === 'kill' ? 46 : art === 'kopf' ? 36 : 28;
   }
 
   richtungTreffer(quelle, sp) {
@@ -59,7 +61,7 @@ export class Hud {
     const winkel = Math.atan2(dx, -dz) + sp.gier; // 0 = vorne
     const el = document.createElement('div'); el.className = 'richtung-bogen';
     el.style.transform = `rotate(${winkel}rad)`;
-    $('richtung').appendChild(el); this.boegen.push({ el, t: 1.2 });
+    $('richtung').appendChild(el); this.boegen.push({ el, t: 1.2, quelle: { x: quelle.x, z: quelle.z } }); while (this.boegen.length > 5) this.boegen.shift().el.remove();
   }
 
   zahl(wert, kopf, weltPos, ziel) {
@@ -79,7 +81,7 @@ export class Hud {
   }
 
   xrayHinweis(n) {
-    const el = $('xray-hinweis'); el.textContent = n > 0 ? `KLOPFPROBE · ${n} GEGNER AUF DEINER EBENE` : 'KLOPFPROBE · NIEMAND AUF DEINER EBENE';
+    const el = $('xray-hinweis'); el.textContent = n === 1 ? 'KLOPFPROBE · 1 GEGNER AUF DEINER EBENE' : n > 0 ? `KLOPFPROBE · ${n} GEGNER AUF DEINER EBENE` : 'KLOPFPROBE · NIEMAND AUF DEINER EBENE';
     el.style.opacity = 1; clearTimeout(this.xrayT); this.xrayT = setTimeout(() => { el.style.opacity = 0; }, 2200);
   }
 
@@ -91,9 +93,9 @@ export class Hud {
     const key = Math.round(aus * 4);
     if (key !== this.letzteAusbreitung) { this.letzteAusbreitung = key; this.kreuzZeichnen(Math.min(22, aus * 3.2)); }
     // Treffermarke
-    if (this.markeZeit > 0) { this.markeZeit -= dt; if (this.markeZeit <= 0) this.marke.style.opacity = 0; else this.marke.style.opacity = Math.min(1, this.markeZeit * 10); }
+    if (this.markeZeit > 0) { this.markeZeit -= dt; const k = Math.max(0, this.markeZeit / this.markeMax), g = this.markeGr * (0.82 + 0.4 * k * k); this.marke.style.opacity = Math.min(1, k * 2.2); this.marke.style.width = this.marke.style.height = g.toFixed(1) + 'px'; }
     // Bögen
-    for (let i = this.boegen.length - 1; i >= 0; i--) { const b = this.boegen[i]; b.t -= dt; b.el.style.opacity = Math.max(0, b.t); if (b.t <= 0) { b.el.remove(); this.boegen.splice(i, 1); } }
+    for (let i = this.boegen.length - 1; i >= 0; i--) { const b = this.boegen[i]; b.t -= dt; b.el.style.opacity = Math.max(0, b.t); b.el.style.transform = `rotate(${(Math.atan2(b.quelle.x - s.pos.x, s.pos.z - b.quelle.z) + s.gier).toFixed(3)}rad)`; if (b.t <= 0) { b.el.remove(); this.boegen.splice(i, 1); } }
     // Zahlen
     for (let i = this.zahlen.length - 1; i >= 0; i--) {
       const z = this.zahlen[i]; z.t -= dt; z.p.y += dt * 0.6;
@@ -104,13 +106,15 @@ export class Hud {
     }
     // Leben
     text($('leben-zahl'), Math.ceil(s.leben));
-    stil($('leben-balken'), 'width', s.leben + '%');
-    stil($('leben-balken'), 'background', s.leben < 35 ? '#ff5a4a' : '#e9e6df');
+    stil($('leben-balken'), 'transform', `scaleX(${s.leben / 100})`); this.spur = Math.max(s.leben, this.spur - dt * 45); if (s.leben >= 100) this.spur = 100; stil($('leben-spur'), 'transform', `scaleX(${(this.spur / 100).toFixed(3)})`);
+    if (this._knapp !== s.leben < 35) { this._knapp = s.leben < 35; $('leben-box').classList.toggle('knapp', this._knapp); }
     stil($('vignette'), 'opacity', String(s.leben < 40 ? Math.round((1 - s.leben / 40) * 90) / 100 : 0));
     // Munition
     const mag = $('muni-mag'); text(mag, w.mag); if (mag._leer !== (w.mag <= 5)) { mag._leer = w.mag <= 5; mag.classList.toggle('leer', mag._leer); }
-    text($('muni-res'), sp.test.unendlich ? ' / ∞' : ' / ' + w.reserve);
-    text($('nachlade-hinweis'), w.zustand === 'nachladen' ? 'NACHLADEN' : (w.mag === 0 && w.reserve === 0 ? 'KEINE MUNITION' : ''));
+    text($('muni-res'), sp.test.unendlich ? '∞' : w.reserve);
+    if (this._mag !== w.mag) { this._mag = w.mag; this.striche.forEach((el, i) => el.classList.toggle('weg', i >= w.mag)); }
+    const laedt = w.zustand === 'nachladen'; text($('nachlade-hinweis'), laedt ? '' : w.mag === 0 && w.reserve === 0 ? 'KEINE MUNITION' : w.mag <= 5 ? `${tastenName(E.tasten.nachladen)} · NACHLADEN` : '');
+    stil($('nachlade-balken'), 'opacity', laedt ? '1' : '0'); if (laedt) $('nachlade-balken').firstChild.style.transform = `scaleX(${Math.min(1, w.zeit / w.nachladeDauer).toFixed(3)})`;
     // Fähigkeiten
     const st = sp.rebar.status();
     this.slot('beton', st.beton.ladungen > 0, st.beton.ladungen > 0 ? 0 : 1 - st.beton.anteil, st.beton.ladungen > 0 ? '' : Math.ceil(st.beton.rest));
@@ -119,18 +123,19 @@ export class Hud {
     this.slot('klopf', st.klopf.rest <= 0, st.klopf.rest > 0 ? 1 - st.klopf.anteil : 0, st.klopf.rest > 0 ? Math.ceil(st.klopf.rest) : '');
     const voll = st.abriss.punkte >= st.abriss.max;
     this.slot('abriss', voll, 0, '');
-    if (this._ulti !== st.abriss.punkte) { this._ulti = st.abriss.punkte; this.slots.abriss.querySelectorAll('.ulti-rauten i').forEach((el, i) => el.classList.toggle('voll', i < st.abriss.punkte)); }
+    if (this._ulti !== st.abriss.punkte) { this._ulti = st.abriss.punkte; this.slots.abriss.querySelectorAll('.punkte i').forEach((el, i) => el.classList.toggle('voll', i < st.abriss.punkte)); }
     // Runde
     if (sp.modus === 'raeumen') {
       const t = sp.rundenZeit; text($('runde-zeit'), `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`);
-      let rest = 0; for (const b of sp.bots) if (!b.tot) rest++; text($('runde-gegner'), `${rest} GEGNER`);
-    } else { text($('runde-zeit'), sp.modus === 'leistung' ? 'LEISTUNGSTEST ' + Math.max(0, Math.ceil(26 - (sp.leistung.t || 0))) + ' s' : 'SCHIESSSTAND'); text($('runde-gegner'), ''); }
+      const g = $('runde-gegner'); if (this.koepfe.length !== sp.bots.length || g._nr !== sp.rundenNr) { g._nr = sp.rundenNr; g.innerHTML = sp.bots.map(() => `<i>${KOPF}</i>`).join(''); this.koepfe = [...g.children]; g._t = null; }
+      sp.bots.forEach((b, i) => { const k = this.koepfe[i]; if (k._tot !== b.tot) { k._tot = b.tot; k.classList.toggle('tot', b.tot); } });
+    } else { text($('runde-zeit'), sp.modus === 'leistung' ? 'LEISTUNGSTEST ' + Math.max(0, Math.ceil(26 - (sp.leistung.t || 0))) + ' s' : 'SCHIESSSTAND'); text($('runde-gegner'), ''); this.koepfe = []; }
   }
 
   slot(k, bereit, abkling, zeit) {
     const d = this.slots[k]; if (d._b !== bereit) { d._b = bereit; d.classList.toggle('bereit', bereit); }
     d._a ||= d.querySelector('.abkling'); d._z ||= d.querySelector('.zeit');
-    stil(d._a, 'height', Math.round(abkling * 1000) / 10 + '%'); text(d._z, zeit);
+    stil(d._a, 'transform', `scaleY(${abkling.toFixed(3)})`); text(d._z, zeit);
   }
 
   leeren() {
