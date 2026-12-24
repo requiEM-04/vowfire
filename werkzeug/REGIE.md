@@ -38,3 +38,14 @@
 - **Zeit:** Ansage 2,5 s, danach frei. Pieps wird mit der Restzeit schneller, die letzten 10 s hört man im ganzen Bau.
 - **Ende:** Druckwelle in Gelb, ein einziger heller Moment (bei „Gedämpft“ ohne Blitz), dann Rundenstand.
 - **Lesbarkeit:** Platzmarken durch Wände, werden nah und beim Zielen blass. Nie über Munition oder Leben.
+
+## Karte Kesselhaus
+- **Der eine Moment:** Morgensonne fällt durch ein langes Oberlicht auf grüne Kessel und Schachbrettboden. Das Gegenstück zum Rohbau: alt statt neu, Klinker statt Beton, Morgen statt Abend.
+- **Farben:** Klinkerrot matt und braun, Flaschengrün für Stahl, Elfenbein für Fliesen, Gelb nur an Geländern und Warnstellen. Kräftiges Rot bleibt den Gegnern.
+- **Material:** Klinker im Blockverband, glasierte Wandfliesen, Bodenplatten, Riffelblech, Messing an Uhren und Ventilen.
+- **Ebenen:** Boden, zwei Aschegruben, Stege auf 3,2 m. Lange Gerade im Süden für das Scharfschützengewehr, enge Gänge hinter den Kesseln für die Pistole.
+
+## Pistole Dorn, Scharfschützengewehr Senkblei
+- **Dorn:** trocken und hell, kurzer Schlag, sofort zur Hand. Sieht hinten aus wie der kleine Bruder vom Hauer.
+- **Senkblei:** ein Schuss, ein Ereignis. Harter Schlag, langer Nachhall, dann die Kammer von Hand. Der Griffknauf ist ein Lot aus Messing.
+- **Fernrohr:** runder Durchblick, außen schwarz, feiner Punkt. Kein Verwackeln, das man nicht selbst macht.

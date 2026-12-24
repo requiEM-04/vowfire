@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rohdaten } from './laden.js?v=0.8.0';
-import { probenMaterial, neueProbe } from './material.js?v=0.8.0';
+import { rohdaten } from './laden.js?v=0.9.0';
+import { probenMaterial, neueProbe } from './material.js?v=0.9.0';
 
-const NAMEN = ['hauer', 'bot', 'kartusche', 'bolzengeraet', 'hammer', 'sprengladung', 'daempfer', 'koeder', 'echolot', 'stimmgabel', 'kern'];
+const NAMEN = ['hauer', 'dorn', 'senkblei', 'bot', 'kartusche', 'bolzengeraet', 'hammer', 'sprengladung', 'daempfer', 'koeder', 'echolot', 'stimmgabel', 'kern'];
 const LEUCHTEN = 7; // Stärke der leuchtenden Stellen (Visier, Anzeigen)
 export const M = {};
 let BOT = null, GEWEHR = null;

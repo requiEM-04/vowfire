@@ -15,13 +15,13 @@ export const STANDARD = {
   blitze: reduziert ? 'gedaempft' : 'voll',
   wackeln: reduziert ? 'halb' : 'voll',
   grafik: 'mittel',
-  schwierigkeit: 'mittel', held: 'rebar', modus: 'raeumen',
+  schwierigkeit: 'mittel', held: 'rebar', waffe: 'hauer', modus: 'raeumen', karte: 'rohbau',
   zahlen: true,
   fpsZeigen: false,
   tasten: {
     vor: 'KeyW', zurueck: 'KeyS', links: 'KeyA', rechts: 'KeyD',
     springen: 'Space', ducken: 'ControlLeft', leise: 'ShiftLeft',
-    nachladen: 'KeyR', faehC: 'KeyC', faehQ: 'KeyQ', faehE: 'KeyE', faehX: 'KeyX', nutzen: 'KeyF',
+    nachladen: 'KeyR', faehC: 'KeyC', faehQ: 'KeyQ', faehE: 'KeyE', faehX: 'KeyX', nutzen: 'KeyF', waffe1: 'Digit1', waffe2: 'Digit2',
   },
 };
 
@@ -67,5 +67,5 @@ export function cmPro360(sens) {
 
 export const TASTEN_NAMEN = {
   vor: 'Vorwärts', zurueck: 'Rückwärts', links: 'Links', rechts: 'Rechts', springen: 'Springen', ducken: 'Ducken',
-  leise: 'Leise gehen', nachladen: 'Nachladen', faehC: 'Fähigkeit 1 (C)', faehQ: 'Fähigkeit 2 (Q)', faehE: 'Fähigkeit 3 (E)', faehX: 'Ulti (X)', nutzen: 'Kern legen, entschärfen',
+  leise: 'Leise gehen', nachladen: 'Nachladen', faehC: 'Fähigkeit 1 (C)', faehQ: 'Fähigkeit 2 (Q)', faehE: 'Fähigkeit 3 (E)', faehX: 'Ulti (X)', nutzen: 'Kern legen, entschärfen', waffe1: 'Hauptwaffe', waffe2: 'Pistole',
 };

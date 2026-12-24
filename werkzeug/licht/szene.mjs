@@ -1,13 +1,13 @@
 // Schreibt Dreiecke, Lampen und Messpunkte einer Karte für backen.c. Aufruf: node szene.mjs <karte> <ziel.bin> <info.json>
 import { writeFileSync } from 'node:fs';
-import { ROHBAU, STAND } from '../../src/karte.js';
+import { ROHBAU, STAND, KESSEL } from '../../src/karte.js';
 import { bauen, colliderAus, texelPunkt } from '../../src/bau.js';
 import { requisiten } from '../../src/requisiten.js';
 import { SONNE, PROBEN } from '../../src/licht_werte.js';
 
-const [, , name, ziel, infoZiel] = process.argv, karte = { rohbau: ROHBAU, stand: STAND }[name];
+const [, , name, ziel, infoZiel] = process.argv, karte = { rohbau: ROHBAU, stand: STAND, kessel: KESSEL }[name];
 const collider = colliderAus(karte), bau = bauen(collider, karte), req = requisiten(karte, collider);
-const ALBEDO = { beton: [0.36, 0.345, 0.32], estrich: [0.3, 0.29, 0.275], blech: [0.2, 0.24, 0.27], holz: [0.42, 0.29, 0.17], ziegel: [0.5, 0.42, 0.3] };
+const ALBEDO = { beton: [0.36, 0.345, 0.32], estrich: [0.3, 0.29, 0.275], blech: [0.2, 0.24, 0.27], holz: [0.42, 0.29, 0.17], ziegel: [0.5, 0.42, 0.3], klinker: [0.2, 0.085, 0.06], fliese: [0.32, 0.31, 0.24], schach: [0.2, 0.17, 0.135], riffel: [0.4, 0.38, 0.36] };
 const tri = [];
 for (const [s, N] of Object.entries(bau.netze)) {
   if (s === 'schild') continue; const A = ALBEDO[s];
@@ -21,7 +21,9 @@ for (const c of collider) if (c.m === 'wand' || c.m === 'decke') {
 }
 // Lampen: Mitte, halbe Seite u, halbe Seite v, Normale, Leuchtdichte
 const lampen = [], yL = name === 'stand' ? 5.48 : 7.48, KALT = name === 'stand' ? [84, 86, 88] : [56, 64, 72];
-for (const [x, z, st = 1] of karte.lampen) lampen.push(x, yL, z, 1.52, 0, 0, 0, 0, 0.12, 0, -1, 0, ...KALT.map((k) => k * st));
+const LL = karte.lampenLicht;
+if (LL) for (const [x, z, st = 1, y = LL.y] of karte.lampen) lampen.push(x, y - 0.03, z, LL.halb[0], 0, 0, 0, 0, LL.halb[1], 0, -1, 0, ...LL.farbe.map((k) => k * st));
+else for (const [x, z, st = 1] of karte.lampen) lampen.push(x, yL, z, 1.52, 0, 0, 0, 0, 0.12, 0, -1, 0, ...KALT.map((k) => k * st));
 if (name === 'rohbau') for (const [x, y, z, w] of [[23.3, 5, -15.4, 0.8], [-23.4, 3, 15.4, -0.8 + Math.PI * 0]]) {
   const n = [-Math.sin(w), 0, -Math.cos(w)], u = [Math.cos(w), 0, -Math.sin(w)];
   lampen.push(x + n[0] * 0.09, y + 1.68, z + n[2] * 0.09, u[0] * 0.3, 0, u[2] * 0.3, 0, 0.09, 0, ...n, 110, 72, 40);

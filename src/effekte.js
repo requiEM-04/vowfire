@@ -1,8 +1,8 @@
 // Effekte aus festen Pools: Rauch/Funken/Spuren (schwarm.js), Brocken, Hülsen, Einschüsse, Lichter, Bodenwelle
 import * as THREE from 'three';
-import { blitzFaktor } from './einstellungen.js?v=0.8.0';
-import { Schwarm, BILD } from './schwarm.js?v=0.8.0';
-import { lichtMaterial } from './material.js?v=0.8.0';
+import { blitzFaktor } from './einstellungen.js?v=0.9.0';
+import { Schwarm, BILD } from './schwarm.js?v=0.9.0';
+import { lichtMaterial } from './material.js?v=0.9.0';
 
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color(), NULL4 = new THREE.Matrix4().makeScale(0, 0, 0), VORN = new THREE.Vector3(0, 0, 1);
 const zf = (a) => (Math.random() - 0.5) * a, vec = (x, y, z) => new THREE.Vector3(x, y, z), eins = (n) => Math.floor(Math.random() * n);

@@ -1,5 +1,5 @@
 // Töne: alles selbst per Code erzeugt (keine fremden Dateien). Schichten, Hall, Begrenzer.
-import { E } from './einstellungen.js?v=0.8.0';
+import { E } from './einstellungen.js?v=0.9.0';
 
 const SR = 44100;
 
@@ -58,6 +58,40 @@ const REZEPTE = {
     dazu(out, mal(biquad('lp', 240)(rauschen(n, s + 6)), huelle(n, 0.004, 0.004, 0.10)), 0.55);        // Nachdruck
     let o = biquad('pk', 120, 0.9, 5)(out); o = biquad('hp', 38)(o); o = biquad('lp', 11500)(o);
     return weichEnde(normal(o, 0.95));
+  },
+  schussDorn(v) { // Pistole: heller, kürzer, trocken
+    const n = Math.floor(0.32 * SR), out = new Float32Array(n), s = 700 + v * 13, p = 1.3 + (v - 1) * 0.03;
+    dazu(out, mal(biquad('hp', 1900)(rauschen(n, s)), huelle(n, 0, 0.0003, 0.005)), 1.0);
+    dazu(out, mal(ton(n, 230 * p, 78 * p, 0.03), huelle(n, 0, 0.0008, 0.030)), 0.95);
+    dazu(out, mal(biquad('lp', 620)(rauschen(n, s + 2)), huelle(n, 0, 0.0008, 0.022)), 1.2);
+    dazu(out, mal(biquad('bp', 3200, 4)(rauschen(n, s + 3)), huelle(n, 0.028, 0.0003, 0.004)), 0.4);  // Schlitten
+    dazu(out, mal(biquad('bp', 2300, 4)(rauschen(n, s + 4)), huelle(n, 0.058, 0.0003, 0.005)), 0.3);
+    saettigen(out, 1.6); dazu(out, mal(biquad('bp', 900, 0.7)(rauschen(n, s + 5)), huelle(n, 0.008, 0.005, 0.05)), 0.32);
+    return weichEnde(normal(biquad('lp', 12000)(biquad('hp', 60)(out)), 0.85));
+  },
+  schussSenk(v) { // Scharfschützengewehr: harter Schlag, tiefer Druck, langer Nachhall
+    const n = Math.floor(1.15 * SR), out = new Float32Array(n), s = 800 + v * 17, p = 1 + (v - 1) * 0.03;
+    dazu(out, mal(biquad('hp', 1100)(rauschen(n, s)), huelle(n, 0, 0.0004, 0.013)), 1.15);
+    dazu(out, mal(ton(n, 135 * p, 34 * p, 0.09), huelle(n, 0, 0.001, 0.11)), 1.5);
+    dazu(out, mal(biquad('lp', 300)(rauschen(n, s + 2)), huelle(n, 0, 0.001, 0.07)), 1.9);
+    saettigen(out, 2.3);
+    dazu(out, mal(biquad('bp', 520, 0.6)(rauschen(n, s + 5)), huelle(n, 0.014, 0.010, 0.18)), 0.6);
+    dazu(out, mal(biquad('lp', 210)(rauschen(n, s + 6)), huelle(n, 0.03, 0.03, 0.30)), 0.7);
+    return weichEnde(normal(biquad('lp', 10500)(biquad('hp', 32)(out)), 0.97), 60);
+  },
+  kammer() { // Kammergriff: Riegel, Schleifen, Anschlag
+    const n = Math.floor(0.3 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('bp', 2500, 3)(rauschen(n, 61)), huelle(n, 0, 0.0002, 0.005)), 0.8);
+    dazu(o, mal(biquad('bp', 1500, 1.4)(rauschen(n, 62)), huelle(n, 0.02, 0.02, 0.05)), 0.32);
+    dazu(o, mal(biquad('bp', 1900, 2)(rauschen(n, 63)), huelle(n, 0.12, 0.0003, 0.008)), 1);
+    dazu(o, teiltoene(n, 0.12, [980, 2240, 3710], [0.06, 0.035, 0.02], [0.2, 0.13, 0.06]));
+    return weichEnde(normal(o, 0.75));
+  },
+  waffeWeg() { // Wechsel: Gurt und leichter Metallklick
+    const n = Math.floor(0.28 * SR), o = new Float32Array(n);
+    dazu(o, mal(biquad('bp', 850, 0.8)(rauschen(n, 71)), huelle(n, 0, 0.03, 0.06)), 0.7);
+    dazu(o, mal(biquad('bp', 2600, 3)(rauschen(n, 72)), huelle(n, 0.16, 0.0003, 0.005)), 0.6); dazu(o, teiltoene(n, 0.16, [1500, 3100], [0.03, 0.02], [0.12, 0.08]));
+    return weichEnde(normal(o, 0.5));
   },
   schussBot(v) { // tiefer und rauer, damit man eigene und fremde Schüsse unterscheidet
     const n = Math.floor(0.5 * SR), out = new Float32Array(n), s = 300 + v * 19, p = 0.82 + v * 0.02;
@@ -318,7 +352,7 @@ function hallPuffer(ctx, daten) {
   daten.forEach((q, ch) => { const d = b.getChannelData(ch); if (v === 1) { d.set(q.subarray(0, n)); return; } for (let i = 0; i < n; i++) { const x = i * v, k = Math.floor(x); d[i] = q[k] + ((q[k + 1] || 0) - q[k]) * (x - k); } });
   return b;
 }
-const VARIANTEN = { schuss: 4, schussStill: 3, schussBot: 3, huelse: 4, einschlagBeton: 4, einschlagMetall: 4, einschlagHolz: 3, schritt: 6 };
+const VARIANTEN = { schuss: 4, schussDorn: 3, schussSenk: 2, schussStill: 3, schussBot: 3, huelse: 4, einschlagBeton: 4, einschlagMetall: 4, einschlagHolz: 3, schritt: 6 };
 
 const VERDECKBAR = new Set(['schussBot', 'schuss', 'schritt', 'magRein', 'explosion', 'bruch', 'einrasten', 'kernPiep', 'leer']);
 
@@ -399,7 +433,7 @@ export class Ton {
     const h = (o.hall ?? 0.25) * (zu ? 1.3 : 1);
     if (h > 0) { const hs = ctx.createGain(); hs.gain.value = h; aus.connect(hs); hs.connect(this.hall); }
     src.start();
-    if (name === 'schuss' || name === 'schussBot') {
+    if (name.startsWith('schuss')) {
       // höchstens 6 Schuss-Stimmen; älteste weich ausblenden statt hart schneiden
       this.schussStimmen.push(g);
       if (this.schussStimmen.length > 6) { const alt = this.schussStimmen.shift(); alt.gain.setTargetAtTime(0, ctx.currentTime, 0.02); }

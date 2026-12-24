@@ -1,5 +1,5 @@
 // Eingabe: Tasten nach e.code, Maus roh, Pointer Lock mit Rückfall, Browser-Kürzel
-import { E } from './einstellungen.js?v=0.8.0';
+import { E } from './einstellungen.js?v=0.9.0';
 
 export const ein = {
   gedrueckt: new Set(),
@@ -38,6 +38,7 @@ export function eingabeStarten(canvas) {
     ein.maus[e.button] = true; ein.mausFrisch[e.button] = true;
   });
   addEventListener('mouseup', (e) => { ein.maus[e.button] = false; });
+  addEventListener('wheel', (e) => { if (ein.gefangen && Math.abs(e.deltaY) > 2) ein.aktFrisch.add('wechseln'); }, { passive: true });
   addEventListener('contextmenu', (e) => e.preventDefault());
   let letzteDx = 0, letzteDy = 0;
   addEventListener('mousemove', (e) => {

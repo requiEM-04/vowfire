@@ -1,5 +1,5 @@
 :root { --akzent: #ff7a2a; --akzent-hell: #ffb27a; --hell: #f1eee8; --leise: #a5a29b; --rot: #ff5346; --flaeche: rgba(17,19,22,.86); --linie: rgba(255,255,255,.11); --glut: 255,122,42;
-  --menuebild: url(assets/menue.webp?v=0.8.0);
+  --menuebild: url(assets/menue.webp?v=0.9.0);
   --ecke: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
 * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #101214; color: var(--hell); font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif; letter-spacing: .02em; }
@@ -21,7 +21,7 @@ kbd { font: inherit; display: inline-block; min-width: 1.7em; padding: 1px 6px; 
 .breit { width: min(780px, 94vw); max-height: 92vh; overflow-y: auto; }
 
 /* Menü */
-#menue { align-items: stretch; justify-content: flex-start; padding: 7vh 6vw 6vh; gap: 4vw;
+#menue { overflow-y: auto; align-items: stretch; justify-content: flex-start; padding: 7vh 6vw 6vh; gap: 4vw;
   background: linear-gradient(90deg, rgba(13,15,18,.94) 0%, rgba(13,15,18,.80) 26%, rgba(13,15,18,.12) 56%, rgba(13,15,18,0) 100%), linear-gradient(0deg, rgba(13,15,18,.92) 0%, rgba(13,15,18,0) 38%), var(--menuebild) 62% 50% / cover no-repeat #14171b; }
 .logo { width: min(400px, 30vw); height: auto; display: block; flex-shrink: 0; }
 .unterzeile { color: var(--leise); margin: 14px 0 5vh; letter-spacing: .24em; font-size: 12px; text-transform: uppercase; }
@@ -36,6 +36,7 @@ kbd { font: inherit; display: inline-block; min-width: 1.7em; padding: 1px 6px; 
 .tafel > button { margin-top: 18px; }
 .feld-reihe > span { min-width: 58px; } .feld-reihe + .feld-reihe { margin-top: 8px; }
 .feld-reihe { display: flex; align-items: center; gap: 14px; margin-top: 22px; color: var(--leise); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; }
+.feld-reihe > span { min-width: 64px; } .wahlen .feld-reihe + .feld-reihe { margin-top: 12px; }
 .umschalter { display: inline-flex; background: rgba(255,255,255,.05); }
 .umschalter button { background: transparent; border: 0; padding: 8px 14px; font-size: 13px; color: #c3c0b9; }
 .umschalter button:hover { background: rgba(255,255,255,.07); }
@@ -51,6 +52,8 @@ kbd { font: inherit; display: inline-block; min-width: 1.7em; padding: 1px 6px; 
 .faehigkeit-liste .symbol { width: 30px; height: 30px; margin-bottom: 8px; }
 .faehigkeit-liste b { display: block; font-size: 15px; margin-bottom: 5px; }
 .faehigkeit-liste i { display: block; font-style: normal; color: #b9b5ad; font-size: 12.5px; line-height: 1.4; }
+@media (max-height: 900px) { .wahlen { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 12px 18px; margin-top: 16px; } .wahlen .feld-reihe, .wahlen .feld-reihe + .feld-reihe { display: block; margin: 0; } .wahlen .feld-reihe > span { display: block; } .wahlen .umschalter { margin-top: 5px; } .wahlen .umschalter button { padding: 7px 10px; } .konto-zeile { margin-top: 10px; } }
+@media (max-height: 760px) { .knopfreihe button { padding: 8px 16px; } .unterzeile { margin: 8px 0 2.5vh; } }
 @media (max-height: 640px) { #menue { padding: 4vh 5vw 3vh; } .unterzeile { margin: 8px 0 2.5vh; } .knopfreihe button { padding: 8px 16px; } .knopfreihe button.gross { padding: 11px 16px; } .faehigkeit-liste i { display: none; } .faehigkeit-liste .symbol { margin-bottom: 4px; } .version { padding-top: 10px; } }
 @media (max-width: 1100px) { .faehigkeit-liste { grid-template-columns: repeat(2, 1fr); } }
 
@@ -60,7 +63,7 @@ kbd { font: inherit; display: inline-block; min-width: 1.7em; padding: 1px 6px; 
 .heldwahl button small { display: block; font-size: 11px; font-weight: 400; letter-spacing: .16em; opacity: .75; }
 .heldwahl button:hover { background: rgba(40,44,49,.9); } .heldwahl button.an { color: #17110c; background: #ff8a3d; border-bottom-color: #ffd0a6; } .heldwahl button[data-w=hush].an { background: #45d3be; border-bottom-color: #c4fff4; }
 body.held-hush #hud, body.menue-hush .heldenkarte { --akzent: #3fe0c8; --akzent-hell: #9df3e4; --glut: 63,224,200; }
-body.menue-hush { --menuebild: url(assets/menue_hush.webp?v=0.8.0); }
+body.menue-hush { --menuebild: url(assets/menue_hush.webp?v=0.9.0); }
 .laeuft { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--akzent-hell); transform-origin: 0 0; transform: scaleX(0); }
 #stille { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(6,20,24,0) 38%, rgba(5,26,30,.62) 82%, rgba(20,86,80,.72) 100%); transition: opacity .5s; } body.stille #stille { opacity: 1; }
 
@@ -86,6 +89,11 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 18px; background: var(
 
 /* HUD: ohne Weichzeichner und Rahmen, kostet kaum Rechenzeit */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; text-shadow: 0 1px 3px rgba(0,0,0,.75); }
+/* Zielfernrohr: runder Durchblick, außen schwarz, Rand mit Farbsaum */
+#fernrohr { position: absolute; inset: 0; background: radial-gradient(circle at center, rgba(20,40,46,0) 0, rgba(20,40,46,0) 34vh, rgba(8,14,18,.55) 42.5vh, rgba(4,5,6,.98) 44.2vh, #050607 45vh); }
+#fernrohr svg { position: absolute; left: 50%; top: 50%; width: 88vh; height: 88vh; margin: -44vh 0 0 -44vh; }
+#waffen-name { display: flex; justify-content: flex-end; gap: 14px; } #waffen-name span { opacity: .5; font-size: .86em; } #waffen-name .an { opacity: 1; font-size: 1em; } #waffen-name kbd { font-size: 10px; margin-right: 6px; opacity: .8; }
+#muni-striche.dick i { width: 9px; } body.touch #muni-striche.dick i { width: 7px; }
 #fadenkreuz { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); }
 #treffermarke { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-50%,-50%) rotate(45deg); opacity: 0; color: #fff; }
 #treffermarke.kopf { color: #ffc93a; } #treffermarke.kill { color: var(--rot); }
@@ -221,6 +229,7 @@ body:not(.im-spiel) #touch { display: none; }
 .tk[data-t=springen] { --g: 56px; right: calc(var(--sr) + 10px); bottom: calc(var(--su) + 68px + 86px * var(--k)); }
 .tk[data-t=ducken] { --g: 56px; right: calc(var(--sr) + 46px + 86px * var(--k)); bottom: calc(var(--su) + 18px); }
 .tk[data-t=nachladen] { --g: 50px; right: calc(var(--sr) + 24px + 60px * var(--k)); bottom: calc(var(--su) + 72px + 86px * var(--k)); }
+.tk[data-t=wechseln] { --g: 48px; right: calc(var(--sr) + 14px); bottom: calc(var(--su) + 80px + 142px * var(--k)); }
 .tk[data-t=feuer2] { --g: 58px; left: calc(var(--sl) + 16px); top: calc(50% - 74px); }
 .tk[data-t=pause] { --g: 42px; left: calc(var(--sl) + 12px); top: calc(var(--so) + 10px); }
 #stick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: .5; transform: translate(calc(var(--sl) + 98px), calc(100dvh - var(--su) - 88px)); transition: opacity .12s; }
@@ -271,7 +280,7 @@ body.touch #ende-werte { gap: 4px 30px; font-size: 14px; margin: 4px 0 10px; } b
   body.touch .menue-links { width: 340px; min-width: 0; flex-shrink: 0; } body.touch #menue .logo { width: 200px; } body.touch .unterzeile { display: none; }
   body.touch #menue .knopfreihe { display: grid; grid-template-columns: 1fr 1fr; margin-top: 14px; min-width: 0; } body.touch #menue .knopfreihe button { padding: 10px 12px; font-size: 14px; min-height: 42px; } body.touch #menue .knopfreihe button small { display: none; }
   body.touch #menue .knopfreihe .gross { grid-column: 1 / 3; font-size: 20px; } body.touch #menue .knopfreihe .gross small { display: block; margin-top: .45em; }
-  body.touch .feld-reihe { margin-top: 10px; } body.touch .konto-zeile { margin-top: 8px; font-size: 12px; } body.touch .version { padding-top: 6px; font-size: 10px; }
+  body.touch .wahlen { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin-top: 10px; } body.touch .wahlen .feld-reihe { display: block; margin: 0; font-size: 10px; } body.touch .wahlen .umschalter { display: flex; margin-top: 4px; } body.touch .wahlen .umschalter button { flex: 1 1 auto; padding: 9px 5px; font-size: 12px; min-height: 36px; } body.touch .konto-zeile { margin-top: 8px; font-size: 12px; } body.touch .version { padding-top: 6px; font-size: 10px; }
   body.touch .heldenkarte { width: auto; flex: 1; min-width: 0; } body.touch .faehigkeit-liste { grid-template-columns: 1fr 1fr; gap: 6px; } body.touch .faehigkeit-liste > div { padding: 8px 10px 9px; display: flex; gap: 9px; } body.touch .faehigkeit-liste .symbol { width: 24px; height: 24px; margin: 0; flex-shrink: 0; }
   body.touch .faehigkeit-liste b { font-size: 13px; margin-bottom: 2px; } body.touch .faehigkeit-liste i { display: block; font-size: 11px; line-height: 1.3; }
   body.touch .heldwahl { margin-bottom: 7px; } body.touch .heldwahl button { flex: 1; min-width: 0; min-height: 40px; padding: 5px 12px; font-size: 14px; } body.touch .heldwahl small { display: none; }

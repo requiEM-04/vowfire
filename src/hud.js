@@ -1,8 +1,9 @@
 // HUD: Fadenkreuz, Treffermarken, Richtungsbögen, Leben, Munition, Fähigkeiten, Meldungen, Schadenszahlen
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.8.0';
-import { HELDEN, ULTI_PUNKTE } from './held.js?v=0.8.0';
-import { ein } from './eingabe.js?v=0.8.0';
+import { E } from './einstellungen.js?v=0.9.0';
+import { HELDEN, ULTI_PUNKTE } from './held.js?v=0.9.0';
+import { WAFFEN } from './waffen_daten.js?v=0.9.0';
+import { ein } from './eingabe.js?v=0.9.0';
 
 const CACHE = {};
 const $ = (id) => CACHE[id] || (CACHE[id] = document.getElementById(id));
@@ -21,7 +22,6 @@ export const SYMBOLE = {
 };
 const KOPF = '<svg viewBox="0 0 16 16"><path d="M3 5l3-3h4l3 3v6l-2 3H5l-2-3z" fill="currentColor"/><path d="M4 6.5h8v2H4z" fill="#101214"/></svg>';
 
-const sp0 = (spiel) => spiel.waffe.w.magazin;
 export function tastenName(c) { return ({ Space: 'Leer', ControlLeft: 'Strg', ControlRight: 'Strg', ShiftLeft: 'Umsch', ShiftRight: 'Umsch', AltLeft: 'Alt' })[c] || String(c).replace(/^Key|^Digit/, ''); }
 
 export class Hud {
@@ -31,7 +31,7 @@ export class Hud {
     this.marke = $('treffermarke'); this.markeZeit = 0;
     this.boegen = []; this.zahlen = [];
     this.slots = {};
-    $('muni-striche').innerHTML = '<i></i>'.repeat(sp0(spiel)); this.striche = [...$('muni-striche').children]; this.koepfe = []; this.spur = 100;
+    this.striche = []; this.koepfe = []; this.spur = 100;
     this.kreuzZeichnen();
   }
 
@@ -98,7 +98,7 @@ export class Hud {
     const sp = this.spiel, s = sp.spieler, w = sp.waffe;
     // Fadenkreuz (beim Zielen ausgeblendet, Rotpunkt übernimmt)
     const aus = w.streuung(s);
-    stil(this.kreuz, 'opacity', w.zielen > 0.6 || sp.faehigkeitAktiv() ? '0' : '1');
+    stil(this.kreuz, 'opacity', w.zielen > 0.6 || w.w.fernrohr && w.zielen > 0.2 || sp.faehigkeitAktiv() ? '0' : '1');
     const key = Math.round(aus * 4);
     if (key !== this.letzteAusbreitung) { this.letzteAusbreitung = key; this.kreuzZeichnen(Math.min(22, aus * 3.2)); }
     // Treffermarke
@@ -119,10 +119,16 @@ export class Hud {
     if (this._knapp !== s.leben < 35) { this._knapp = s.leben < 35; $('leben-box').classList.toggle('knapp', this._knapp); }
     stil($('vignette'), 'opacity', String(s.leben < 40 ? Math.round((1 - s.leben / 40) * 90) / 100 : 0));
     // Munition
-    const mag = $('muni-mag'); text(mag, w.mag); if (mag._leer !== (w.mag <= 5)) { mag._leer = w.mag <= 5; mag.classList.toggle('leer', mag._leer); }
+    if (this._w !== w.w || this._p0 !== w.plaetze[0]) {
+      this._w = w.w; this._p0 = w.plaetze[0]; this._mag = -1; $('muni-striche').innerHTML = '<i></i>'.repeat(w.w.magazin); this.striche = [...$('muni-striche').children]; $('muni-striche').classList.toggle('dick', w.w.magazin < 10);
+      $('waffen-name').innerHTML = w.plaetze.map((n, i) => `<span class="${i === w.platz ? 'an' : ''}"><kbd>${tastenName(E.tasten['waffe' + (i + 1)])}</kbd>${WAFFEN[n].name}</span>`).join('');
+    }
+    const rohr = w.imFernrohr && sp.modus !== 'menue'; if (this._rohr !== rohr) { this._rohr = rohr; $('fernrohr').classList.toggle('aus', !rohr); }
+    const knapp = Math.max(1, Math.floor(w.w.magazin * 0.2));
+    const mag = $('muni-mag'); text(mag, w.mag); if (mag._leer !== (w.mag <= knapp)) { mag._leer = w.mag <= knapp; mag.classList.toggle('leer', mag._leer); }
     text($('muni-res'), sp.test.unendlich ? '∞' : w.reserve);
     if (this._mag !== w.mag) { this._mag = w.mag; this.striche.forEach((el, i) => el.classList.toggle('weg', i >= w.mag)); }
-    const laedt = w.zustand === 'nachladen'; text($('nachlade-hinweis'), laedt ? '' : w.mag === 0 && w.reserve === 0 ? 'KEINE MUNITION' : w.mag <= 5 ? ein.touch ? 'NACHLADEN' : `${tastenName(E.tasten.nachladen)} · NACHLADEN` : '');
+    const laedt = w.zustand === 'nachladen'; text($('nachlade-hinweis'), laedt ? '' : w.mag === 0 && w.reserve === 0 ? 'KEINE MUNITION' : w.mag <= knapp ? ein.touch ? 'NACHLADEN' : `${tastenName(E.tasten.nachladen)} · NACHLADEN` : '');
     stil($('nachlade-balken'), 'opacity', laedt ? '1' : '0'); if (laedt) $('nachlade-balken').firstChild.style.transform = `scaleX(${Math.min(1, w.zeit / w.nachladeDauer).toFixed(3)})`;
     // Fähigkeiten
     for (const [k, a] of Object.entries(sp.held.status())) {

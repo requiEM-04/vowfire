@@ -1,13 +1,14 @@
 // Menüs: Hauptmenü, Pause, Einstellungen, Steuerung, Rundenende, Testtafel
-import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.8.0';
-import { ein, fangen } from './eingabe.js?v=0.8.0';
-import { SYMBOLE, tastenName } from './hud.js?v=0.8.0';
-import { HELDEN } from './held.js?v=0.8.0';
-import { KERN } from './auftrag.js?v=0.8.0';
-import { HAUER } from './waffen_daten.js?v=0.8.0';
-import * as konto from './konto.js?v=0.8.0';
+import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.9.0';
+import { ein, fangen } from './eingabe.js?v=0.9.0';
+import { SYMBOLE, tastenName } from './hud.js?v=0.9.0';
+import { HELDEN } from './held.js?v=0.9.0';
+import { KERN } from './auftrag.js?v=0.9.0';
+import { KARTEN } from './karte.js?v=0.9.0';
+import * as konto from './konto.js?v=0.9.0';
 
 const $ = (id) => document.getElementById(id);
+const WAHL = [['moduswahl', 'modus'], ['schwierigkeit', 'schwierigkeit'], ['kartenwahl', 'karte'], ['waffenwahl', 'waffe']];
 const SCHIRME = ['menue', 'pause', 'einstellungen', 'steuerung', 'ende', 'konto'];
 
 function codeName(c) {
@@ -18,8 +19,7 @@ export class Menue {
   constructor(spiel) {
     this.spiel = spiel; this.zurueckZu = 'menue'; this.reiter = 'maus'; document.querySelector('[data-reiter=maus]').innerHTML = '<span class="nur-maus">Maus & Sicht</span><span class="nur-touch">Touch & Sicht</span>';
     document.querySelectorAll('[data-akt]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); this.aktion(b.dataset.akt, b); }));
-    $('schwierigkeit').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { E.schwierigkeit = b.dataset.w; speichern(); this.schwierigkeitZeigen(); }));
-    $('moduswahl').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { E.modus = b.dataset.w; speichern(); this.schwierigkeitZeigen(); }));
+    for (const [id, k] of WAHL) $(id).querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { E[k] = b.dataset.w; speichern(); this.schwierigkeitZeigen(); }));
     this.schwierigkeitZeigen();
     document.querySelectorAll('.reiter button').forEach((b) => b.addEventListener('click', () => { this.reiter = b.dataset.reiter; this.einstBauen(); }));
     $('fang-hinweis').addEventListener('click', () => { $('fang-hinweis').classList.add('aus'); fangen(); });
@@ -35,8 +35,9 @@ export class Menue {
   alleZu() { for (const s of SCHIRME) $(s).classList.add('aus'); }
 
   schwierigkeitZeigen() {
-    $('moduswahl').querySelectorAll('button').forEach((b) => b.classList.toggle('an', b.dataset.w === E.modus)); $('spiel-art').textContent = E.modus === 'kern' ? `Kern · ${KERN.gegner[E.schwierigkeit]} Gegner` : 'Räumen · 5 Gegner';
-    $('schwierigkeit').querySelectorAll('button').forEach((b) => b.classList.toggle('an', b.dataset.w === E.schwierigkeit)); }
+    for (const [id, k] of WAHL) $(id).querySelectorAll('button').forEach((b) => { b.classList.toggle('an', b.dataset.w === E[k]); b.setAttribute('aria-pressed', b.dataset.w === E[k]); });
+    $('spiel-art').textContent = `${E.modus === 'kern' ? 'Kern' : 'Räumen'} · ${(KARTEN[E.karte] || KARTEN.rohbau).name} · ${E.modus === 'kern' ? KERN.gegner[E.schwierigkeit] : 5} Gegner`;
+  }
 
   aktion(a) {
     const sp = this.spiel; sp.ton.starten();
@@ -191,12 +192,12 @@ export class Menue {
     schalter('unendlich', 'Unendlich Munition'); schalter('unverwundbar', 'Unverwundbar'); schalter('zeitlupe', 'Zeitlupe');
     schalter('zonen', 'Trefferzonen zeigen'); schalter('keinAbkling', 'Abklingzeiten aus'); schalter('ultiVoll', 'Ulti voll');
     const regel = (n, min, max, schritt, get, set) => { const l = document.createElement('label'); const s = document.createElement('span'); const r = document.createElement('input'); r.type = 'range'; r.min = min; r.max = max; r.step = schritt; r.value = get(); const upd = () => { s.textContent = `${n}: ${get()}`; }; upd(); r.addEventListener('input', () => { set(parseFloat(r.value)); upd(); }); l.append(s, r); t.append(l); };
-    regel('Kadenz', 300, 900, 10, () => HAUER.kadenz, (v) => { HAUER.kadenz = v; });
-    regel('Rumpf', 10, 80, 1, () => HAUER.schaden.rumpf, (v) => { HAUER.schaden.rumpf = v; });
-    regel('Kopf', 50, 200, 1, () => HAUER.schaden.kopf, (v) => { HAUER.schaden.kopf = v; });
-    regel('Beine', 10, 60, 1, () => HAUER.schaden.beine, (v) => { HAUER.schaden.beine = v; });
-    regel('Kamera-Anteil', 0, 1, 0.05, () => HAUER.kameraAnteil, (v) => { HAUER.kameraAnteil = v; });
-    regel('Streuung Laufen', 0, 8, 0.1, () => HAUER.streuLaufen, (v) => { HAUER.streuLaufen = v; });
+    regel('Kadenz', 300, 900, 10, () => this.spiel.waffe.w.kadenz, (v) => { this.spiel.waffe.w.kadenz = v; });
+    regel('Rumpf', 10, 80, 1, () => this.spiel.waffe.w.schaden.rumpf, (v) => { this.spiel.waffe.w.schaden.rumpf = v; });
+    regel('Kopf', 50, 200, 1, () => this.spiel.waffe.w.schaden.kopf, (v) => { this.spiel.waffe.w.schaden.kopf = v; });
+    regel('Beine', 10, 60, 1, () => this.spiel.waffe.w.schaden.beine, (v) => { this.spiel.waffe.w.schaden.beine = v; });
+    regel('Kamera-Anteil', 0, 1, 0.05, () => this.spiel.waffe.w.kameraAnteil, (v) => { this.spiel.waffe.w.kameraAnteil = v; });
+    regel('Streuung Laufen', 0, 8, 0.1, () => this.spiel.waffe.w.streuLaufen, (v) => { this.spiel.waffe.w.streuLaufen = v; });
     const knopf = (n, f) => { const b = document.createElement('button'); b.textContent = n; b.addEventListener('click', f); t.append(b); };
     knopf('Bots neu setzen', () => { for (const b of this.spiel.bots) b.zuruecksetzen(); });
     knopf('Runde neu', () => this.spiel.modusStart(this.spiel.modus === 'menue' ? 'raeumen' : this.spiel.modus));

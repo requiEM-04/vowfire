@@ -14,7 +14,7 @@ for f in os.listdir(os.path.join(W, 'assets')):
 html = lies('index.html')
 css = re.sub(r'url\(assets/([\w.]+)\?v=[\d.]+\)', lambda m: 'url(data:image/webp;base64,' + assets[m[1]] + ')', lies('stil.css'))
 assets.pop('menue.webp'); assets.pop('menue_hush.webp')
-html = html.replace('<link rel="stylesheet" href="stil.css?v=0.8.0">', '<style>\n' + css + '\n</style>')
+html = html.replace('<link rel="stylesheet" href="stil.css?v=0.9.0">', '<style>\n' + css + '\n</style>')
 html = re.sub(r'<link rel="(manifest|apple-touch-icon|icon)"[^>]*>\n', '', html)
 html = re.sub(r'<script type="importmap">.*?</script>\n', '', html, flags=re.S)
 def js_json(o): return json.dumps(o).replace('</', '<\\/')
@@ -49,6 +49,6 @@ boot = '''<script>window.__VW_ASSETS = ''' + js_json(assets) + ''';</script>
 sb = lies('vendor/supabase.js')
 assert '</script' not in sb.lower()
 boot = '<script type="text/plain" id="vw-supabase">' + sb + '</script>\n' + boot
-html = html.replace('<script type="module" src="src/main.js?v=0.8.0"></script>', boot)
+html = html.replace('<script type="module" src="src/main.js?v=0.9.0"></script>', boot)
 open(AUS, 'w', encoding='utf-8').write(html)
 print('OK', AUS, round(os.path.getsize(AUS) / 1e6, 2), 'MB')

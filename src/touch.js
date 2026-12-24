@@ -1,8 +1,8 @@
 // Handy-Steuerung: Stick links (schwebt dort, wo der Daumen aufsetzt), Blick rechts, Knöpfe rechts unten.
 // Schreibt nur in "ein" (eingabe.js), das Spiel dahinter ist dasselbe wie mit Maus und Tastatur.
 import * as THREE from 'three';
-import { ein, loslassen } from './eingabe.js?v=0.8.0';
-import { E } from './einstellungen.js?v=0.8.0';
+import { ein, loslassen } from './eingabe.js?v=0.9.0';
+import { E } from './einstellungen.js?v=0.9.0';
 
 const $ = (id) => document.getElementById(id), DEG = Math.PI / 180;
 const GRAD_PRO_PUNKT = 0.26, STICK_R = 54;
@@ -16,10 +16,11 @@ const BILD = {
   springen: '<path d="M27 52l23-22 23 22M27 72l23-22 23 22" fill="none" stroke="currentColor" stroke-width="7"/>',
   ducken: '<path d="M27 28l23 22 23-22M27 48l23 22 23-22" fill="none" stroke="currentColor" stroke-width="7"/>',
   nachladen: '<path d="M71 40A25 25 0 1 0 75 55" fill="none" stroke="currentColor" stroke-width="6"/><path d="M78 24v22H56z" fill="currentColor"/>',
+  wechseln: '<path d="M22 36h42v11H45l-4 12H29l3-12H22z" fill="currentColor"/><path d="M66 30l12 11-12 11M34 66l-12 9 12 9M24 75h50" fill="none" stroke="currentColor" stroke-width="5"/>',
   nutzen: '<path d="M34 74L24 52l7-4 7 9V28h7v22h3V24h7v26h3V28h7v24h3V36h7v26L68 78z" fill="currentColor"/>',
   pause: '<path d="M38 30v40M62 30v40" stroke="currentColor" stroke-width="9"/>',
 };
-const KNOEPFE = [['feuer', 'Feuer'], ['feuer2', 'Feuer links'], ['zielen', 'Zielen'], ['springen', 'Springen'], ['ducken', 'Ducken'], ['nachladen', 'Nachladen'], ['nutzen', 'Kern legen oder entschärfen'], ['pause', 'Pause']];
+const KNOEPFE = [['feuer', 'Feuer'], ['feuer2', 'Feuer links'], ['zielen', 'Zielen'], ['springen', 'Springen'], ['ducken', 'Ducken'], ['nachladen', 'Nachladen'], ['wechseln', 'Waffe wechseln'], ['nutzen', 'Kern legen oder entschärfen'], ['pause', 'Pause']];
 
 export const istIos = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const alsApp = () => navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
@@ -121,7 +122,7 @@ export class Touch {
 
   // je Bild vor dem Drehen: Blick aus den Fingern plus Zielhilfe. Verändert spieler.gier / nick
   bild(dt) {
-    const sp = this.spiel, s = sp.spieler, k = DEG * E.touchEmpf * (sp.waffe.zielen > 0.5 ? E.touchZielEmpf : 1);
+    const sp = this.spiel, s = sp.spieler, k = DEG * E.touchEmpf * (sp.waffe.zielen > 0.5 ? E.touchZielEmpf * (sp.waffe.w.fernrohr ? 0.42 : 1) : 1);
     // Umschalter zeigen, was wirklich gilt (auch nach Tod oder Neustart)
     for (const [n, an] of [['zielen', ein.maus[2]], ['ducken', ein.akt.has('ducken')]]) if (this.knopf[n]._an !== an) { this.knopf[n]._an = an; this.knopf[n].classList.toggle('an', an); }
     if (s.tot) { this.ziel = null; return; }

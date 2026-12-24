@@ -1,11 +1,11 @@
 // Modus "Kern": Runden mit Ziel. Angriff legt den Zündkern an Platz A oder B, Abwehr verhindert das oder entschärft.
 // Seitenwechsel nach jeder Runde, wer zuerst vier Runden hat, gewinnt.
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.8.0';
-import { taste } from './eingabe.js?v=0.8.0';
-import { klonen, freigeben } from './modelle.js?v=0.8.0';
-import { lichtMaterial } from './material.js?v=0.8.0';
-import { Bot } from './bots.js?v=0.8.0';
+import { E } from './einstellungen.js?v=0.9.0';
+import { taste } from './eingabe.js?v=0.9.0';
+import { klonen, freigeben } from './modelle.js?v=0.9.0';
+import { lichtMaterial } from './material.js?v=0.9.0';
+import { Bot } from './bots.js?v=0.9.0';
 
 export const KERN = { siege: 4, vor: 4, runde: 100, zuender: 40, legen: 3.2, entschaerfen: 6, platz: 2.6, griff: 1.7, danach: 4.5, gegner: { leicht: 3, mittel: 4, schwer: 5 } };
 const $ = (id) => document.getElementById(id), V = new THREE.Vector3(), zf = (a, b) => a + Math.random() * (b - a);

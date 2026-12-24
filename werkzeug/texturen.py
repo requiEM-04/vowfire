@@ -126,8 +126,56 @@ def ziegel():
     c = c * (1 - s[..., None] * 0.93) + np.array([0.86, 0.15, 0.012]) * s[..., None] * 0.93
     speichern('ziegel', c, h, 0.9 + fein * 0.02 - s * 0.3, 0.17, 90)
 
+# ---------- Klinker im Blockverband: 2,4 m x 2,4 m (Kesselhaus) ----------
+def klinker():
+    r, sp = 32, 10; zeile = np.floor(Y * r); kopf = zeile % 2; n = np.where(kopf > 0, sp * 2, sp); vx = X * n + kopf * 0.5; sx = (np.floor(vx) % n).astype(int); tx = vx - np.floor(vx); ty = Y * r - zeile
+    mittel = rausch(8, 90, 0.9); fein = rausch(90, 500, 0.1); wolk = rausch(1, 7, 1.2)
+    d = np.minimum(np.minimum(tx, 1 - tx) / n, np.minimum(ty, 1 - ty) / r) + rausch(30, 200, 0.7) * 0.0004; fuge = 1 - glatt(d, 0.0016, 0.0034)
+    z1, z2 = R.rand(r, sp * 2)[zeile.astype(int), sx], R.rand(r, sp * 2)[zeile.astype(int), sx]
+    a, b, k = np.array([0.215, 0.070, 0.042]), np.array([0.150, 0.058, 0.048]), np.array([0.060, 0.040, 0.044])  # rot, violettbraun, gesintert
+    c = a * (1 - z1[..., None]) + b * z1[..., None]; dunkel = glatt(z2, 0.80, 0.90)[..., None]; c = c * (1 - dunkel) + k * dunkel; c = c * (1 + mittel * 0.09 + fein * 0.10)[..., None]
+    russ = glatt(wolk + mittel * 0.2, 0.5, 2.2)[..., None]; salz = glatt(rausch(2, 30, 1.0) + fein * 0.1, 1.5, 2.6)[..., None]
+    c = c * (1 - fuge[..., None]) + np.array([0.20, 0.185, 0.165]) * (1 + fein[..., None] * 0.1) * fuge[..., None]; c = c * (1 - 0.45 * russ); c = c * (1 - salz * 0.45) + 0.36 * salz * 0.45
+    h = (1 - fuge) * 3.2 + (z1 - 0.5) * 1.1 + mittel * 0.35 + fein * 0.3 - (fein > 2.3) * 1.0
+    speichern('klinker', c * 1.25, h, 0.84 - dunkel[..., 0] * 0.32 * (1 - fuge) + fein * 0.03, 0.17, 90)
+
+# ---------- Wandfliesen: 1,6 m x 3,2 m, unten flaschengrün, oben elfenbein ----------
+def fliese():
+    sp, r = 10, 20; zeile = np.floor((1 - Y) * r - 1e-9).astype(int); sx = np.floor(X * sp).astype(int) % sp; tx = X * sp % 1; ty = (1 - Y) * r % 1   # zeile zählt von unten
+    d = np.minimum(np.minimum(tx, 1 - tx) / sp / 1.0, np.minimum(ty, 1 - ty) / r * 2) * 1.6; fuge = 1 - glatt(d, 0.0020, 0.0042)   # in Metern
+    z = R.rand(r, sp)[zeile, sx]; z2 = R.rand(r, sp)[zeile, sx]; kx, ky = R.rand(r, sp)[zeile, sx] - .5, R.rand(r, sp)[zeile, sx] - .5
+    mittel = rausch(8, 90, 0.9, zy=.5); fein = rausch(90, 500, 0.1); wolk = rausch(1, 7, 1.2)
+    gruen, elf, schwarz = np.array([0.028, 0.105, 0.072]), np.array([0.56, 0.52, 0.40]), np.array([0.022, 0.024, 0.024])
+    c = np.where((zeile < 9)[..., None], gruen, np.where((zeile == 9)[..., None], schwarz, elf)) * (0.86 + 0.26 * z + mittel * 0.03)[..., None]
+    fehl = ((z2 > 0.972) & (zeile != 9)).astype(np.float32); c = c * (1 - fehl[..., None]) + np.array([0.25, 0.225, 0.19]) * (1 + fein[..., None] * 0.15) * fehl[..., None]
+    pf = [(riss(R.rand(), R.rand(), R.rand() * 6.28, 12, 0.016, 0.6), 0.6) for _ in range(16)]; k = weich(linien(pf, 2.2), 0.6); c = c * (1 - 0.6 * k[..., None])
+    c = c * (1 - fuge[..., None]) + np.array([0.15, 0.14, 0.12]) * fuge[..., None]; lauf = glatt(rausch(3, 90, 0.9, zx=1, zy=16), 0.8, 2.4); fuss = np.exp(-(1 - Y) / 0.05); c = c * (1 - 0.40 * lauf - 0.4 * fuss * (0.7 + 0.2 * mittel))[..., None].clip(0.1, 1)
+    woelb = -((2 * tx - 1) ** 6 + (2 * ty - 1) ** 6) * 1.1 + (kx * (tx - .5) + ky * (ty - .5)) * 3.0   # jede Fliese liegt minimal schief: lebendige Spiegelung
+    h = woelb * (1 - fuge) - fuge * 3 - fehl * (5 - mittel) - k * 2 + wolk * 0.1
+    speichern('fliese', c, h, 0.20 + fuge * 0.55 + fehl * 0.6 + lauf * 0.22 + fuss * 0.25 + mittel * 0.02, 0.15, 90)
+
+# ---------- Hallenboden: Platten 40 cm im Schachbrett, matt gelaufen, 4 m ----------
+def schach():
+    n = 10; i, j = np.floor(X * n).astype(int), np.floor(Y * n).astype(int); tx, ty = X * n % 1, Y * n % 1; z = R.rand(n, n)[j, i]; kx, ky = R.rand(n, n)[j, i] - .5, R.rand(n, n)[j, i] - .5
+    wolk = rausch(1, 7, 1.3); mittel = rausch(8, 70, 1.0); fein = rausch(90, 500, 0.15); korn = rausch(120, 400, 0)
+    d = np.minimum(np.minimum(tx, 1 - tx), np.minimum(ty, 1 - ty)) * 0.4; fuge = 1 - glatt(d, 0.0022, 0.0048); hell = ((i + j) % 2)[..., None]
+    c = (hell * np.array([0.33, 0.285, 0.215]) + (1 - hell) * np.array([0.125, 0.092, 0.080])) * (0.87 + 0.24 * z + mittel * 0.04 + fein * 0.05 + np.clip(korn - 1.6, 0, 1) * 0.35)[..., None]
+    staub = glatt(wolk + mittel * 0.3, -0.4, 1.8)[..., None]; c = c * (1 - staub * 0.42) + np.array([0.20, 0.18, 0.155]) * staub * 0.42
+    bruch = weich(linien([(riss(R.rand(), R.rand(), R.rand() * 6.28, 16, 0.018, 0.6), 0.8) for _ in range(9)], 2), 0.6); c = c * (1 - 0.6 * bruch[..., None]); ecke = ((z > 0.93) & (tx + ty < 0.42 + mittel * 0.05)).astype(np.float32); c = c * (1 - ecke[..., None]) + 0.15 * (1 + fein[..., None] * .2) * ecke[..., None]
+    c = c * (1 - 0.68 * fuge[..., None]); nass = glatt(rausch(1, 5, 1.6) + mittel * 0.12, 0.85, 1.6); c = c * (1 - 0.38 * nass[..., None])
+    h = ((kx * (tx - .5) + ky * (ty - .5)) * 2.0 + fein * 0.1 + mittel * 0.15 - fuge * 3 - bruch * 2 - ecke * 3) * (1 - 0.6 * nass)
+    speichern('schach', c, h, (0.50 + staub[..., 0] * 0.24 + fuge * 0.2 + mittel * 0.03 + ecke * 0.3) * (1 - nass) + 0.14 * nass, 0.16)
+
+# ---------- Riffelblech: 1,2 m, hell und neutral, wird im Spiel eingefärbt ----------
+def riffel():
+    n = 24; u, v = X * n, Y * n; i, j = np.floor(u), np.floor(v); a, b = u - i - .5, v - j - .5; s = np.where((i + j) % 2 > 0, 1, -1); p, q = (a + s * b) * .707, (a - s * b) * .707
+    rippe = 1 - glatt(np.sqrt((p / 0.52) ** 2 + (q / 0.13) ** 2), 0.62, 1.0); wolk = rausch(1, 9, 1.2); fein = rausch(80, 500, 0.2); kratz = rausch(20, 400, 0.4, zx=10, zy=1); rost = glatt(rausch(2, 60, 1.1), 1.35, 2.4)
+    f = 0.40 * (1 + wolk * 0.07 + fein * 0.05 + kratz * 0.04); c = np.stack([f, f, f * 0.98], -1); blank = (rippe * glatt(wolk + kratz * 0.4, -0.6, 1.2))[..., None]; c = c * (1 - blank * 0.55) + 0.62 * blank * 0.55
+    c = c * (1 - rost[..., None] * 0.8) + np.array([0.26, 0.10, 0.045]) * (1 + fein[..., None] * 0.25) * rost[..., None] * 0.8; c = c * (0.82 + 0.18 * rippe)[..., None]
+    speichern('riffel', c, rippe * 3.6 + wolk * 0.15 + rost * fein * 0.4, 0.46 + rost * 0.35 - blank[..., 0] * 0.12 + fein * 0.03, 0.2)
+
 # ---------- Schilder, Streifen, Flecken (mit Durchsicht) ----------
-def schilder():
+def schilder(name='schilder', texte=('E0', 'E1', 'E2', 'SEKTOR NORD', 'SEKTOR WEST', 'SEKTOR OST', 'SEKTOR SÜD'), W_=(0.74, 0.73, 0.69), gross=(0.82, 0.20, 0.025)):
     P = '/usr/share/fonts/truetype/'; import glob
     F = [f for f in glob.glob(P + '**/*.ttf', recursive=True) if 'Bold' in f and 'Oblique' not in f and 'Italic' not in f and 'Mono' not in f and 'Serif' not in f]
     F = ['/usr/share/fonts/opentype/inter/InterDisplay-Bold.otf']; schrift = F[0]; print('Schrift', schrift)
@@ -148,8 +196,10 @@ def schilder():
             xx += br
         a = np.asarray(im.resize((W, H), Image.LANCZOS), np.float32) / 255; sl = feld(s, z, b, h)
         a = a * glatt(mittel[sl] * 0.35 + fein[sl] * 0.18, -1.0, -0.35); g[sl][..., :3] = farbe; g[sl][..., 3] = a * 0.92
-    W_ = (0.74, 0.73, 0.69); O = (0.82, 0.20, 0.025)
-    text('E0', 0, 0, 2, 2, O); text('E1', 2, 0, 2, 2, O); text('E2', 4, 0, 2, 2, O); text('SEKTOR NORD', 0, 2, 4, 1, W_, .94); text('SEKTOR WEST', 4, 2, 4, 1, W_, .94); text('SEKTOR OST', 0, 3, 4, 1, W_, .94); text('SEKTOR SÜD', 4, 3, 4, 1, W_, .94); text('SPRENGBAR', 0, 7, 4, 1, O); text('BAHN 1', 4, 7, 2, 1, O)
+    O = (0.82, 0.20, 0.025)
+    
+    for t, (s, z, b, h) in zip(texte, ((0, 0, 2, 2), (2, 0, 2, 2), (4, 0, 2, 2), (0, 2, 4, 1), (4, 2, 4, 1), (0, 3, 4, 1), (4, 3, 4, 1))): text(t, s, z, b, h, gross if h == 2 else W_, .86 if h == 2 else .94)
+    text('SPRENGBAR', 0, 7, 4, 1, O); text('BAHN 1', 4, 7, 2, 1, O)
     yy, xx = np.mgrid[0:128, 0:1024]; sl = feld(0, 4, 8, 1); st = glatt(np.abs(((xx + yy) / 128) % 1 - 0.5), 0.245, 0.255)
     g[sl][..., :3] = np.where(st[..., None] > 0.5, np.array([0.74, 0.44, 0.03]), np.array([0.018, 0.018, 0.02])); g[sl][..., 3] = 0.94 * glatt(mittel[sl] * 0.4 + fein[sl] * 0.25, -0.95, -0.2)
     yy, xx = np.mgrid[0:256, 0:256] / 256.0; q = np.hypot(xx - .5, yy - .5)
@@ -164,7 +214,9 @@ def schilder():
     sl = f2(4, 5); lz = rausch(3, 100, 0.8, zx=1, zy=30)[sl]; a = glatt(lz + 0.5 - yy * 1.5, -0.2, 1.4) * glatt(np.minimum(xx, 1 - xx), 0, .18) * glatt(1 - yy, 0, .35) * glatt(yy, 0, 0.03); g[sl][..., :3] = (0.075, 0.062, 0.048); g[sl][..., 3] = a * 0.62
     sl = f2(6, 5); m = np.minimum(np.abs(xx - yy), np.abs(xx + yy - 1)); a = (1 - glatt(m, .05, .09)) * (q < .42); g[sl][..., :3] = O; g[sl][..., 3] = a
     f = np.clip(g[..., :3], 0, 1); f = np.where(f <= 0.0031308, f * 12.92, 1.055 * f ** (1 / 2.4) - 0.055)
-    Image.fromarray((np.concatenate([f, g[..., 3:]], -1) * 255).clip(0, 255).round().astype(np.uint8), 'RGBA').save(f'{AUS}/schilder.webp', quality=90, alpha_quality=92, method=6, exact=True)
+    Image.fromarray((np.concatenate([f, g[..., 3:]], -1) * 255).clip(0, 255).round().astype(np.uint8), 'RGBA').save(f'{AUS}/{name}.webp', quality=90, alpha_quality=92, method=6, exact=True)
 
-for f in (beton, estrich, blech, holz, ziegel, schilder):
+def schilder_kessel(): schilder('schilder_kessel', ('K1', 'K2', 'K3', 'KESSELHAUS', 'WASCHKAUE', 'PUMPENRAUM', 'PUMPENRAUM'), (0.70, 0.64, 0.48), (0.78, 0.72, 0.55))
+
+for f in (beton, estrich, blech, holz, ziegel, klinker, fliese, schach, riffel, schilder, schilder_kessel):
     if len(sys.argv) < 3 or f.__name__ in sys.argv[2:]: f()

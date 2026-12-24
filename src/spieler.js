@@ -1,6 +1,6 @@
 // Spieler: Kapsel-Bewegung (eigene Kollision gegen Kartenblöcke), Augenhöhe, Schritte
 import * as THREE from 'three';
-import { ein, taste, tasteFrisch } from './eingabe.js?v=0.8.0';
+import { ein, taste, tasteFrisch } from './eingabe.js?v=0.9.0';
 
 export const SP = {
   radius: 0.35, hoehe: 1.8, hoeheGeduckt: 1.3,
@@ -57,6 +57,7 @@ export class Spieler {
     if (this.duck > 0.5) tempo = SP.geduckt; else if (leise) tempo = SP.leise;
     if (stick > 0 && stick < 0.72) tempo *= 0.45 + 0.55 * stick / 0.72;
     if (this.zielt) tempo *= SP.zielen;
+    tempo *= spiel.waffe.w.tempo;
     this.tempoArt = this.duck > 0.5 ? 'geduckt' : leise ? 'leise' : 'laufen';
 
     // kurz zu früh gedrückt oder schon über die Kante: der Sprung zählt trotzdem

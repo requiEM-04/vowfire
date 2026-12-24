@@ -1,10 +1,9 @@
 // Himmel mit Stadt, Lichtkeile durch Fenster und Dachloch, Staub im Sonnenlicht
 import * as THREE from 'three';
-import { textur } from './laden.js?v=0.8.0';
+import { textur } from './laden.js?v=0.9.0';
 
-export async function himmelBauen() {
-  const t = await textur('himmel.webp', { mip: false, kacheln: true });
-  t.wrapT = THREE.ClampToEdgeWrapping;
+export async function himmelBauen(namen) {
+  const T = Object.fromEntries(await Promise.all(namen.map(async (n) => { const t = await textur(n + '.webp', { mip: false, kacheln: true }); t.wrapT = THREE.ClampToEdgeWrapping; return [n, t]; }))), t = T[namen[0]];
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uT: { value: t }, uHell: { value: 1.15 } },
     vertexShader: 'varying vec3 vR; void main(){ vR = position; vec4 p = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 ); gl_Position = p.xyww; }',
@@ -15,7 +14,7 @@ export async function himmelBauen() {
       #include <colorspace_fragment>
       }`,
   });
-  const k = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), m); k.frustumCulled = false; k.renderOrder = 4; k.name = 'himmel'; return k;
+  const k = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), m); k.frustumCulled = false; k.renderOrder = 4; k.name = 'himmel'; k.waehlen = (n) => { m.uniforms.uT.value = T[n] || t; }; return k;
 }
 
 // Öffnungen der Karte: unsichtbare Sperren in Wand und Dach

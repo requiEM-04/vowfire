@@ -5,7 +5,9 @@ Taktischer Helden-Shooter in Ego-Sicht im Browser. Vorerst Solo gegen Bots, die 
 **Live:** https://requiem-04.github.io/vowfire/
 
 ## Spielen
-- **Räumen:** 5 Bots in der Map „Rohbau“ ausschalten.
+- **Räumen:** 5 Bots ausschalten.
+- **Karten:** Rohbau (Baustelle am Abend) und Kesselhaus (altes Klinker-Kraftwerk am Morgen).
+- **Waffen:** Hauer (Sturmgewehr) oder Senkblei (Scharfschützengewehr), dazu immer die Pistole Dorn. Wechsel mit 1, 2 oder Mausrad.
 - **Kern:** Runden mit Ziel, zuerst 4 gewonnene. Im Angriff den Zündkern an Platz A oder B legen, in der Abwehr das verhindern oder entschärfen (F halten). Seitenwechsel nach jeder Runde.
 - **Schießstand:** feste und fahrende Ziele, 5–40 m.
 - **Held Rebar:** C Schnellbeton · Q Ankerbolzen · E Klopfprobe · X Abriss (Ulti).
@@ -20,6 +22,8 @@ Taktischer Helden-Shooter in Ego-Sicht im Browser. Vorerst Solo gegen Bots, die 
 - **Töne:** alle per Code erzeugt (`src/ton.js`).
 - **Eingabe:** Das Spiel fragt Aktionen ab (`taste('ducken')`), Tastatur/Maus (`src/eingabe.js`) und Handy (`src/touch.js`) füllen sie. Neue Fähigkeiten brauchen am Handy keinen eigenen Knopf, ihre HUD-Kachel ist der Knopf.
 - **Helden:** gemeinsame Grundlage `src/held.js`, je Held eine Datei. **Kern-Modus:** `src/auftrag.js` (Regeln, Bot-Aufträge, Anzeige), Plätze und Startpunkte stehen in `src/karte.js`.
+- **Waffen:** Werte in `src/waffen_daten.js`, Verhalten in `src/waffe.js`.
+- **Neue Karte:** Daten in `src/karte.js` (Liste `KARTEN`), Licht-Werte in `src/licht_werte.js`, Aussehen in `src/requisiten.js`, Name in `werkzeug/licht/szene.mjs`, `packen.py`, `spiegel.mjs` und `spiegel.py`, Auswahl in `index.html`.
 - Look und Effekte: `werkzeug/REGIE.md`.
 
 ## Werkzeuge (nur zum Ändern nötig, Ergebnisse liegen in `assets/`)
@@ -30,8 +34,8 @@ Python mit bpy 5.3, numpy und Pillow; für das Licht zusätzlich gcc und Node.
 | Modelle | `python werkzeug/modelle.py -- assets [hauer bot …]` |
 | Oberflächen | `python werkzeug/texturen.py assets [beton …]` |
 | Rauch, Feuer, Einschüsse | `python werkzeug/teilchen.py assets` |
-| Himmel | `python werkzeug/himmel.py assets` |
-| **Licht, nach jeder Kartenänderung** | `sh werkzeug/licht/rechnen.sh rohbau 400` und `… stand 200` |
+| Himmel | `python werkzeug/himmel.py assets [morgen]` |
+| **Licht, nach jeder Kartenänderung** | `sh werkzeug/licht/rechnen.sh rohbau 400`, `… kessel 256`, `… stand 200` |
 | Spiegelung, nach dem Licht | `node werkzeug/spiegel.mjs http://localhost:8000 /tmp` und `python werkzeug/spiegel.py /tmp assets` |
 | Menübild | `python werkzeug/menuebild.py -- assets` |
 | App-Symbol | `node werkzeug/symbol.mjs assets` |

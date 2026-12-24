@@ -1,30 +1,30 @@
 // Vowfire – Hauptprogramm: Renderer, Schleife (fester Takt 1/120 s), Spielablauf
 import * as THREE from 'three';
-import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.8.0';
-import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.8.0';
-import { Welt } from './welt.js?v=0.8.0';
-import { ROHBAU, STAND } from './karte.js?v=0.8.0';
-import { Spieler, SP } from './spieler.js?v=0.8.0';
-import { Waffe } from './waffe.js?v=0.8.0';
-import { Effekte } from './effekte.js?v=0.8.0';
-import { Ton } from './ton.js?v=0.8.0';
-import { Bot } from './bots.js?v=0.8.0';
-import { HELDEN } from './held.js?v=0.8.0';
-import { Rebar } from './rebar.js?v=0.8.0';
-import { Hush } from './hush.js?v=0.8.0';
-import { Hud } from './hud.js?v=0.8.0';
-import { modelleLaden, klonen, botBauen, gewehrBauen } from './modelle.js?v=0.8.0';
-import { Menue } from './menue.js?v=0.8.0';
-import * as konto from './konto.js?v=0.8.0';
-import { Auftrag } from './auftrag.js?v=0.8.0';
-import { Leistung } from './leistung.js?v=0.8.0';
-import { LOOK } from './material.js?v=0.8.0';
-import { himmelBauen } from './himmel.js?v=0.8.0';
-import { SONNE } from './licht_werte.js?v=0.8.0';
-import { textur } from './laden.js?v=0.8.0';
-import { Touch } from './touch.js?v=0.8.0';
+import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.9.0';
+import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.9.0';
+import { Welt } from './welt.js?v=0.9.0';
+import { ROHBAU, STAND, KARTEN } from './karte.js?v=0.9.0';
+import { Spieler, SP } from './spieler.js?v=0.9.0';
+import { Waffe } from './waffe.js?v=0.9.0';
+import { Effekte } from './effekte.js?v=0.9.0';
+import { Ton } from './ton.js?v=0.9.0';
+import { Bot } from './bots.js?v=0.9.0';
+import { HELDEN } from './held.js?v=0.9.0';
+import { Rebar } from './rebar.js?v=0.9.0';
+import { Hush } from './hush.js?v=0.9.0';
+import { Hud } from './hud.js?v=0.9.0';
+import { modelleLaden, klonen, botBauen, gewehrBauen } from './modelle.js?v=0.9.0';
+import { Menue } from './menue.js?v=0.9.0';
+import * as konto from './konto.js?v=0.9.0';
+import { Auftrag } from './auftrag.js?v=0.9.0';
+import { Leistung } from './leistung.js?v=0.9.0';
+import { LOOK } from './material.js?v=0.9.0';
+import { himmelBauen } from './himmel.js?v=0.9.0';
+import { SONNE } from './licht_werte.js?v=0.9.0';
+import { textur } from './laden.js?v=0.9.0';
+import { Touch } from './touch.js?v=0.9.0';
 
-export const VERSION = 'v0.8.0';
+export const VERSION = 'v0.9.0';
 const TAKT = 1 / 120;
 const DEG = Math.PI / 180;
 const $ = (id) => document.getElementById(id);
@@ -56,10 +56,11 @@ class Spiel {
     const balken = (k) => { $('laden-balken').style.transform = `scaleX(${k})`; }; $('laden-text').textContent = 'Modelle laden …'; balken(0.1);
     this.welt = new Welt(this.szene);
     this.fxTex = {};
-    const [himmel, spiegelR, spiegelS] = await Promise.all([himmelBauen(), textur('spiegel_rohbau.webp', { mip: false }), textur('spiegel_stand.webp', { mip: false }), modelleLaden(), textur('teilchen.webp', { kacheln: false }).then((t) => { this.fxTex.teilchen = t; }), textur('spuren.webp', { kacheln: false, srgb: false }).then((t) => { this.fxTex.spuren = t; }), this.welt.laden([ROHBAU, STAND], this.anisoStufe())]);
+    const alle = [...Object.values(KARTEN), STAND], himmelNamen = [...new Set(alle.map((k) => k.himmel || 'himmel'))];
+    const [himmel, spiegel] = await Promise.all([himmelBauen(himmelNamen), Promise.all(alle.map(async (k) => [k.licht.licht, await textur(`spiegel_${k.licht.licht}.webp`, { mip: false })])), modelleLaden(), textur('teilchen.webp', { kacheln: false }).then((t) => { this.fxTex.teilchen = t; }), textur('spuren.webp', { kacheln: false, srgb: false }).then((t) => { this.fxTex.spuren = t; }), this.welt.laden(alle, this.anisoStufe())]);
     balken(0.55); this.himmel = himmel; this.szene.add(himmel);
     const pm = new THREE.PMREMGenerator(this.renderer);
-    this.spiegel = {}; for (const [n, t] of [['rohbau', spiegelR], ['stand', spiegelS]]) { t.mapping = THREE.EquirectangularReflectionMapping; this.spiegel[n] = pm.fromEquirectangular(t).texture; t.dispose(); }
+    this.spiegel = {}; for (const [n, t] of spiegel) { t.mapping = THREE.EquirectangularReflectionMapping; this.spiegel[n] = pm.fromEquirectangular(t).texture; t.dispose(); }
     pm.dispose(); this.szene.environment = this.spiegel.rohbau;
     this.welt.aufAenderung = () => this.schattenNeu();
     this.effekte = new Effekte(this.szene, this.welt, this.kamera, this.fxTex);
@@ -163,7 +164,7 @@ class Spiel {
     const c = this.sonne.shadow.camera, blick = new THREE.Matrix4().lookAt(this.sonne.position, this.sonne.target.position, new THREE.Vector3(0, 1, 0)).setPosition(this.sonne.position).invert(), p = new THREE.Vector3(), kasten = new THREE.Box3();
     for (let i = 0; i < 8; i++) kasten.expandByPoint(p.set((i & 1 ? 1 : -1) * (karte.groesse[0] / 2 + 0.6), i & 2 ? karte.decke + 0.4 : -1, zm + (i & 4 ? 1 : -1) * (karte.groesse[1] / 2 + 0.6)).applyMatrix4(blick));
     c.left = kasten.min.x; c.right = kasten.max.x; c.bottom = kasten.min.y; c.top = kasten.max.y; c.near = Math.max(0.5, -kasten.max.z - 2); c.far = -kasten.min.z + 1; c.updateProjectionMatrix();
-    this.szene.environment = this.waffe.szene.environment = this.spiegel[L.licht]; this.himmel.visible = W.staerke > 0;
+    this.szene.environment = this.waffe.szene.environment = this.spiegel[L.licht]; this.himmel.visible = W.staerke > 0; this.himmel.waehlen(karte.himmel || 'himmel');
     this.staubMass(); this.schattenNeu();
   }
 
@@ -173,7 +174,7 @@ class Spiel {
   modusStart(modus, ohneFang = false) {
     this.ton.starten();
     this.modus = modus; this.rundenNr = (this.rundenNr || 0) + 1; this.ende = false; this.pausiert = false;
-    const karte = modus === 'stand' ? STAND : ROHBAU;
+    const karte = modus === 'stand' ? STAND : modus === 'leistung' ? ROHBAU : KARTEN[E.karte] || ROHBAU;
     const liste = modus === 'stand' ? karte.puppen.map((p) => ({ pos: p.pos, puppe: true, bahn: p.bahn, tempo: p.tempo })) : modus === 'kern' ? [] : karte.bots;
     this.auftrag.aus(); this.feldNeu(karte, liste, ...karte.spieler.pos, karte.spieler.blick);
     if (modus === 'raeumen') this.held.punkt();
@@ -380,7 +381,7 @@ class Spiel {
     if (spielt) {
       // Maus dreht sofort, ohne Glättung
       const sp = this.spieler;
-      const k = GRAD_PRO_ZAEHLUNG * E.empfindlichkeit * DEG * (this.waffe.zielen > 0.5 ? E.zielEmpfindlichkeit * 0.87 : 1);
+      const k = GRAD_PRO_ZAEHLUNG * E.empfindlichkeit * DEG * (this.waffe.zielen > 0.5 ? E.zielEmpfindlichkeit * this.waffe.w.zielenFov : 1);
       if (!sp.tot) { sp.gier -= ein.dx * k; sp.nick = THREE.MathUtils.clamp(sp.nick - ein.dy * k, -89 * DEG, 89 * DEG); }
       if (ein.touch) this.touch.bild(dt);
       const tdt = this.test.zeitlupe ? TAKT * 0.25 : TAKT;
