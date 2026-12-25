@@ -1,10 +1,10 @@
 // HUD: Fadenkreuz, Treffermarken, Richtungsbögen, Leben, Munition, Fähigkeiten, Meldungen, Schadenszahlen
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.11.0';
-import { HELDEN, ULTI_PUNKTE } from './held.js?v=0.11.0';
-import { WAFFEN } from './waffen_daten.js?v=0.11.0';
-import { punkteText } from './rekorde.js?v=0.11.0';
-import { ein } from './eingabe.js?v=0.11.0';
+import { E } from './einstellungen.js?v=0.11.1';
+import { HELDEN, ULTI_PUNKTE } from './held.js?v=0.11.1';
+import { WAFFEN } from './waffen_daten.js?v=0.11.1';
+import { punkteText } from './rekorde.js?v=0.11.1';
+import { ein } from './eingabe.js?v=0.11.1';
 
 const CACHE = {};
 const $ = (id) => CACHE[id] || (CACHE[id] = document.getElementById(id));

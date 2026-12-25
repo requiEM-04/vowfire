@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rohdaten } from './laden.js?v=0.11.0';
-import { probenMaterial, neueProbe } from './material.js?v=0.11.0';
+import { rohdaten } from './laden.js?v=0.11.1';
+import { probenMaterial, neueProbe } from './material.js?v=0.11.1';
 
 const NAMEN = ['hauer', 'dorn', 'senkblei', 'bot', 'kartusche', 'bolzengeraet', 'hammer', 'sprengladung', 'daempfer', 'koeder', 'echolot', 'stimmgabel', 'blende', 'projektor', 'schranke', 'brennglas', 'kern', 'ramme', 'schott', 'nadel', 'koloss'];
 const LEUCHTEN = 7; // Stärke der leuchtenden Stellen (Visier, Anzeigen)

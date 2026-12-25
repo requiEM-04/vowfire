@@ -1,6 +1,6 @@
 // Himmel mit Stadt, Lichtkeile durch Fenster und Dachloch, Staub im Sonnenlicht
 import * as THREE from 'three';
-import { textur } from './laden.js?v=0.11.0';
+import { textur } from './laden.js?v=0.11.1';
 
 export async function himmelBauen(namen) {
   const T = Object.fromEntries(await Promise.all(namen.map(async (n) => { const t = await textur(n + '.webp', { mip: false, kacheln: true }); t.wrapT = THREE.ClampToEdgeWrapping; return [n, t]; }))), t = T[namen[0]];

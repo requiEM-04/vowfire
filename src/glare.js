@@ -1,8 +1,8 @@
 // Glare, Licht-Technikerin: C Blendlaterne, Q Trugbild, E Lichtschranke, X Brennglas (Ulti)
 import * as THREE from 'three';
-import { Held } from './held.js?v=0.11.0';
-import { klonen } from './modelle.js?v=0.11.0';
-import { Bot } from './bots.js?v=0.11.0';
+import { Held } from './held.js?v=0.11.1';
+import { klonen } from './modelle.js?v=0.11.1';
+import { Bot } from './bots.js?v=0.11.1';
 
 export const GLARE = {
   blende: { wurf: 14, zuender: 0.28, weite: 16, dauer: 2.6, winkel: -0.2 },
