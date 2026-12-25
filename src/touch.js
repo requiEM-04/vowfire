@@ -1,8 +1,8 @@
 // Handy-Steuerung: Stick links (schwebt dort, wo der Daumen aufsetzt), Blick rechts, Knöpfe rechts unten.
 // Schreibt nur in "ein" (eingabe.js), das Spiel dahinter ist dasselbe wie mit Maus und Tastatur.
 import * as THREE from 'three';
-import { ein, loslassen } from './eingabe.js?v=0.9.0';
-import { E } from './einstellungen.js?v=0.9.0';
+import { ein, loslassen } from './eingabe.js?v=0.10.0';
+import { E } from './einstellungen.js?v=0.10.0';
 
 const $ = (id) => document.getElementById(id), DEG = Math.PI / 180;
 const GRAD_PRO_PUNKT = 0.26, STICK_R = 54;

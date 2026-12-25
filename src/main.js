@@ -1,30 +1,32 @@
 // Vowfire – Hauptprogramm: Renderer, Schleife (fester Takt 1/120 s), Spielablauf
 import * as THREE from 'three';
-import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.9.0';
-import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.9.0';
-import { Welt } from './welt.js?v=0.9.0';
-import { ROHBAU, STAND, KARTEN } from './karte.js?v=0.9.0';
-import { Spieler, SP } from './spieler.js?v=0.9.0';
-import { Waffe } from './waffe.js?v=0.9.0';
-import { Effekte } from './effekte.js?v=0.9.0';
-import { Ton } from './ton.js?v=0.9.0';
-import { Bot } from './bots.js?v=0.9.0';
-import { HELDEN } from './held.js?v=0.9.0';
-import { Rebar } from './rebar.js?v=0.9.0';
-import { Hush } from './hush.js?v=0.9.0';
-import { Hud } from './hud.js?v=0.9.0';
-import { modelleLaden, klonen, botBauen, gewehrBauen } from './modelle.js?v=0.9.0';
-import { Menue } from './menue.js?v=0.9.0';
-import * as konto from './konto.js?v=0.9.0';
-import { Auftrag } from './auftrag.js?v=0.9.0';
-import { Leistung } from './leistung.js?v=0.9.0';
-import { LOOK } from './material.js?v=0.9.0';
-import { himmelBauen } from './himmel.js?v=0.9.0';
-import { SONNE } from './licht_werte.js?v=0.9.0';
-import { textur } from './laden.js?v=0.9.0';
-import { Touch } from './touch.js?v=0.9.0';
+import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.10.0';
+import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.10.0';
+import { Welt } from './welt.js?v=0.10.0';
+import { ROHBAU, STAND, KARTEN } from './karte.js?v=0.10.0';
+import { Spieler, SP } from './spieler.js?v=0.10.0';
+import { Waffe } from './waffe.js?v=0.10.0';
+import { Effekte } from './effekte.js?v=0.10.0';
+import { Ton } from './ton.js?v=0.10.0';
+import { gegnerBauen, GEGNER_TEILE, strahlNetz } from './gegner.js?v=0.10.0';
+import { HELDEN } from './held.js?v=0.10.0';
+import { Rebar } from './rebar.js?v=0.10.0';
+import { Hush } from './hush.js?v=0.10.0';
+import { Hud } from './hud.js?v=0.10.0';
+import { modelleLaden, klonen, botBauen, gewehrBauen, ruesten } from './modelle.js?v=0.10.0';
+import { Menue } from './menue.js?v=0.10.0';
+import * as konto from './konto.js?v=0.10.0';
+import { Auftrag } from './auftrag.js?v=0.10.0';
+import { Ansturm } from './ansturm.js?v=0.10.0';
+import * as rekorde from './rekorde.js?v=0.10.0';
+import { Leistung } from './leistung.js?v=0.10.0';
+import { LOOK } from './material.js?v=0.10.0';
+import { himmelBauen } from './himmel.js?v=0.10.0';
+import { SONNE } from './licht_werte.js?v=0.10.0';
+import { textur } from './laden.js?v=0.10.0';
+import { Touch } from './touch.js?v=0.10.0';
 
-export const VERSION = 'v0.9.0';
+export const VERSION = 'v0.10.0';
 const TAKT = 1 / 120;
 const DEG = Math.PI / 180;
 const $ = (id) => document.getElementById(id);
@@ -35,7 +37,7 @@ class Spiel {
     this.version = VERSION; this.einst = E; this.zeit = 0; this.modus = 'menue'; this.pausiert = false; this.ende = false;
     this.test = { botsAus: false, nurStehen: false, botsSchiessenNicht: false, unendlich: false, unverwundbar: false, zeitlupe: false, keinAbkling: false, ultiVoll: false, zonen: false };
     this.statistik = { schuesse: 0, treffer: 0, kopf: 0, kills: 0, erlitten: 0 };
-    this.bots = []; this.ruck = 0; this.rundenZeit = 0; this.todUhr = 0;
+    this.bots = []; this.boni = {}; this.ruck = 0; this.rundenZeit = 0; this.todUhr = 0;
   }
 
   async starten() {
@@ -71,7 +73,7 @@ class Spiel {
     this.waffe.szene.environment = this.spiegel.rohbau;
     this.helden = { rebar: new Rebar(this), hush: new Hush(this) }; this.held = this.helden.rebar;
     this.hud = new Hud(this); this.heldSetzen(E.held);
-    this.auftrag = new Auftrag(this); this.auftrag.aus();
+    this.auftrag = new Auftrag(this); this.auftrag.aus(); this.ansturm = new Ansturm(this);
     this.ein = ein; this.menue = new Menue(this);
     this.leistung = new Leistung(this);
     addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.leistung.aktiv) this.leistung.abbrechen(); });
@@ -95,7 +97,7 @@ class Spiel {
     $('laden').classList.add('aus');
     window.__vw = this; this.ein = ein; this.festDt = 0; this.schritte = 0;
     if (PARAM.has('leistungstest')) { $('menue').classList.add('aus'); this.leistung.start(); }
-    else if (PARAM.has('ohnefang')) { ein.gefangen = true; this.modusStart(['stand', 'kern'].includes(PARAM.get('modus')) ? PARAM.get('modus') : 'raeumen', true); }
+    else if (PARAM.has('ohnefang')) { ein.gefangen = true; this.modusStart(['stand', 'kern', 'ansturm'].includes(PARAM.get('modus')) ? PARAM.get('modus') : 'raeumen', true); }
     this.letzte = performance.now(); this.rest = 0;
     requestAnimationFrame((t) => this.schleife(t));
   }
@@ -111,6 +113,8 @@ class Spiel {
     // zusätzliche Dinge vor die Kamera
     const extra = new THREE.Group();
     const bot = botBauen(), gewehr = gewehrBauen(); bot.wurzel.position.copy(p).add(new THREE.Vector3(0, -1.6, 0)); extra.add(bot.wurzel, gewehr.netz); gewehr.netz.position.copy(p);
+    for (const [n, w] of GEGNER_TEILE) { const b = botBauen(), t = ruesten(b, n), g = gewehrBauen(undefined, w); b.wurzel.position.copy(bot.wurzel.position); g.netz.position.copy(p); extra.add(b.wurzel, g.netz); if (t.schild) { t.schild.position.copy(p); extra.add(t.schild); } }
+    extra.add(strahlNetz(p));
     for (const n of ['sprengladung', 'kartusche', 'daempfer', 'koeder', 'kern']) { const m = klonen(n); m.position.copy(p); extra.add(m); }
     const block = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.helden.rebar.betonMat); block.position.copy(p); block.castShadow = block.receiveShadow = true; extra.add(block);
     const fleck = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.waffe.punkt.material); fleck.position.copy(p); extra.add(fleck); // derselbe Shader wie Bot-Schatten und Schilder
@@ -175,22 +179,22 @@ class Spiel {
     this.ton.starten();
     this.modus = modus; this.rundenNr = (this.rundenNr || 0) + 1; this.ende = false; this.pausiert = false;
     const karte = modus === 'stand' ? STAND : modus === 'leistung' ? ROHBAU : KARTEN[E.karte] || ROHBAU;
-    const liste = modus === 'stand' ? karte.puppen.map((p) => ({ pos: p.pos, puppe: true, bahn: p.bahn, tempo: p.tempo })) : modus === 'kern' ? [] : karte.bots;
-    this.auftrag.aus(); this.feldNeu(karte, liste, ...karte.spieler.pos, karte.spieler.blick);
+    const liste = modus === 'stand' ? karte.puppen.map((p) => ({ pos: p.pos, puppe: true, bahn: p.bahn, tempo: p.tempo })) : modus === 'kern' || modus === 'ansturm' ? [] : aufstellen(karte.bots);
+    this.auftrag.aus(); this.ansturm.aus(); this.feldNeu(karte, liste, ...karte.spieler.pos, karte.spieler.blick);
     if (modus === 'raeumen') this.held.punkt();
     this.statistik = { schuesse: 0, treffer: 0, kopf: 0, kills: 0, erlitten: 0 };
     this.rundenZeit = 0; this.todUhr = 0; this.testBenutzt = false; this.gemeldet = false;
     $('tod').classList.add('aus'); $('ende').classList.add('aus');
     this.menue.alleZu(); $('hud').classList.remove('aus'); this.ton.raum(true);
     ein.aktiv = true; document.body.classList.add('im-spiel');
-    if (modus === 'kern') this.auftrag.start(karte); else this.zonenAufbauen();
+    if (modus === 'kern') this.auftrag.start(karte); else if (modus === 'ansturm') this.ansturm.start(karte); else this.zonenAufbauen();
     if (!ohneFang) { this.vollbild(); fangen(); this.touch.drehen(); }
   }
 
   // Karte, Bots und Spieler für eine frische Runde
   feldNeu(karte, bots, x, z, blick) {
     this.rundenNr++; this.welt.bauen(karte); this.lichtFuer(karte); this.effekte.leeren(); this.hud.leeren();
-    for (const b of this.bots) b.entfernen(); this.bots = bots.map((b) => new Bot(this, b));
+    for (const b of this.bots) b.entfernen(); this.bots = bots.map((b) => gegnerBauen(this, b));
     this.spieler.setzen(x, z, blick); for (const h of Object.values(this.helden)) h.neu(); this.heldSetzen(this.modus === 'leistung' ? 'rebar' : E.held); this.waffe.neu();
   }
 
@@ -209,7 +213,7 @@ class Spiel {
   zumMenue() {
     document.body.classList.remove('im-spiel', 'stille'); this.ton.stille(false);
     if (this.leistung.aktiv) this.leistung.aufraeumen();
-    this.auftrag.aus(); this.modus = 'menue'; ein.aktiv = false; loslassen(); this.ton.raum(false);
+    this.auftrag.aus(); this.ansturm.aus(); this.modus = 'menue'; ein.aktiv = false; loslassen(); this.ton.raum(false);
     $('hud').classList.add('aus'); $('tod').classList.add('aus');
     this.menue.zeigen('menue');
   }
@@ -228,6 +232,7 @@ class Spiel {
   }
 
   spielerTot() {
+    if (this.modus === 'ansturm') { this.ton.spielen('bruch', { laut: 0.6 }); $('tod-text').textContent = 'Auswertung in'; this.ansturm.spielerTot(); return; }
     if (this.modus === 'kern') { this.ton.spielen('bruch', { laut: 0.6 }); $('tod-text').textContent = 'Nächste Runde in'; this.auftrag.spielerTot(); return; }
     $('tod-text').textContent = 'Neustart in';
     this.rundeMelden(false);
@@ -244,6 +249,7 @@ class Spiel {
     $('ende-werte').innerHTML = `<span>Zeit</span><span>${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}</span>
       <span>Trefferquote</span><span>${quote} %</span><span>Kopfschuss-Anteil</span><span>${kq} %</span>
       <span>Erlittener Schaden</span><span>${Math.round(s.erlitten)}</span><span>Schwierigkeit</span><span>${{ leicht: 'Leicht', mittel: 'Mittel', schwer: 'Schwer' }[E.schwierigkeit]}</span>`;
+    if (!this.testBenutzt && rekorde.melden('raeumen', E, { zeit: t }, (a, b) => a.zeit < b.zeit)) $('ende-werte').innerHTML += '<span>Neue Bestzeit</span><span>auf diesem Gerät</span>';
     loslassen(); this.menue.zeigen('ende');
     const k = $('ende-konto');
     k.textContent = konto.angemeldet() ? (this.testBenutzt ? 'Mit Testtafel gespielt · nicht gespeichert' : 'Wird gespeichert …') : 'Als Gast gespielt · Konto im Hauptmenü';
@@ -276,19 +282,23 @@ class Spiel {
   kameraRuck(s) { this.ruck = Math.min(0.08, this.ruck + s * wackelFaktor()); }
   geraeusch(pos, radius, art, koeder) { if (!koeder && this.held.schluckt(pos)) return; for (const b of this.bots) b.hoeren(pos, radius, art, koeder); }
 
-  schussAuswerten(o, dir, w) {
+  schussAuswerten(o, dir, w, von, ohne = null, anteil = 1) {
     const welt = this.welt.strahl(o, dir, 200);
     let maxT = welt ? welt.t : 200, ziel = null;
-    for (const b of this.bots) { const h = b.strahl(o, dir, maxT); if (h && h.t < maxT) { maxT = h.t; ziel = h; } }
+    for (const b of this.bots) { if (b === ohne) continue; const h = b.strahl(o, dir, maxT); if (h && h.t < maxT) { maxT = h.t; ziel = h; } }
     const punkt = o.clone().addScaledVector(dir, maxT);
     const mund = this.waffe.muendungWelt();
-    this.effekte.spur(mund, punkt);
+    if (!ohne) this.effekte.spur(mund, punkt);
     if (ziel) {
       const b = ziel.ziel, dist = maxT;
-      let schaden = w.schaden[ziel.zone]; if (dist > w.abfallAb) schaden *= 1 - w.abfall;
-      this.statistik.treffer++; if (ziel.zone === 'kopf') this.statistik.kopf++;
+      let schaden = w.schaden[ziel.zone] || w.schaden.rumpf; if (dist > w.abfallAb) schaden *= 1 - w.abfall;
+      schaden *= anteil * (this.boni.letzte && this.waffe.mag === 0 ? this.boni.letzte : 1);
+      if (ziel.zone === 'schild') { b.schildTreffer(schaden * (this.boni.durch ? 2 : 1), dir, punkt); this.hud.treffer('platte'); return; }
+      const mal = b.faktor(ziel.zone, dir); schaden *= mal;
+      if (!ohne) { this.statistik.treffer++; if (ziel.zone === 'kopf') this.statistik.kopf++; }
       const tot = b.treffer(schaden, ziel.zone, dir, punkt, true);
-      this.trefferMelden(ziel.zone, tot, schaden, punkt, b);
+      this.trefferMelden(mal < 1 ? 'platte' : ziel.zone, tot, schaden, punkt, b);
+      if (this.boni.durch && !ohne) this.schussAuswerten(punkt.clone().addScaledVector(dir, 0.05), dir, w, von, b, anteil * 0.7);
     } else if (welt) {
       this.effekte.einschlag(punkt, welt.normale, welt.c.stoff, welt.c);
       this.ton.spielen(welt.c.stoff === 'metall' ? 'einschlagMetall' : welt.c.stoff === 'holz' ? 'einschlagHolz' : 'einschlagBeton', { pos: punkt, laut: 0.6, ref: 2, hall: 0.2 });
@@ -298,18 +308,20 @@ class Spiel {
 
   trefferMelden(zone, tot, schaden, pos, bot) {
     this.hud.treffer(tot ? 'kill' : zone);
-    this.hud.zahl(schaden, zone === 'kopf', pos, bot);
-    if (zone === 'kopf') this.ton.spielen('kopf', { laut: 0.8, streu: 0.02 }); else this.ton.spielen('trefferBot', { laut: 0.7 });
+    this.hud.zahl(schaden, zone === 'kopf' || zone === 'akku', pos, bot);
+    if (zone === 'kopf' || zone === 'akku') this.ton.spielen('kopf', { laut: 0.8, streu: 0.02, tonhoehe: zone === 'akku' ? 0.8 : 1 }); else if (zone === 'platte') this.ton.spielen('schildTreffer', { laut: 0.5 }); else this.ton.spielen('trefferBot', { laut: 0.7 });
     if (tot) {
       setTimeout(() => this.ton.spielen('kill', { laut: 0.75, streu: 0 }), 40);
       if (bot.puppe) { setTimeout(() => { if (this.bots.includes(bot)) bot.zuruecksetzen(); }, 2600); return; }
       this.statistik.kills++; this.held.punkt();
-      this.hud.meldung(zone === 'kopf' ? 'Kopfschuss · Bot ausgeschaltet' : 'Bot ausgeschaltet');
+      if (this.ansturm.an) { this.ansturm.kill(bot, zone); return; }
+      this.hud.meldung((zone === 'kopf' ? 'Kopfschuss · ' : '') + bot.T.name + ' ausgeschaltet');
       if (this.modus === 'raeumen' && this.bots.every((b) => b.tot)) { const nr = this.rundenNr; setTimeout(() => { if (this.rundenNr === nr && this.modus === 'raeumen' && !this.spieler.tot && !this.ende) this.rundeEnde(); }, 1400); }
     }
   }
 
-  botSchuss(bot, mund, dir, schaden) {
+  // o: ton, laut, abfall(m) -> Anteil, stumm = weitere Kugel desselben Schusses, spur = [Breite, Farbe], kopfMal
+  botSchuss(bot, mund, dir, schaden, o = {}) {
     const welt = this.welt.strahl(mund, dir, 120);
     let maxT = welt ? welt.t : 120, zone = null;
     const s = this.spieler;
@@ -321,22 +333,23 @@ class Spiel {
       if (tr >= 0 && tr < maxT) { maxT = tr; zone = 'rumpf'; }
     }
     const punkt = mund.clone().addScaledVector(dir, maxT);
-    this.effekte.spur(mund, punkt, 0.03, [4, 1.7, 0.6]); this.effekte.muendungsfeuer(mund, dir);
-    if (mund.distanceTo(this.spieler.pos) < 25) this.effekte.licht(mund, 0xffb066, 1.5, 3.5, 0.05);
+    if (o.abfall) schaden *= o.abfall(maxT);
+    this.effekte.spur(mund, punkt, ...(o.spur || [0.03, [4, 1.7, 0.6]])); if (!o.stumm) this.effekte.muendungsfeuer(mund, dir);
+    if (!o.stumm && mund.distanceTo(this.spieler.pos) < 25) this.effekte.licht(mund, 0xffb066, 1.5, 3.5, 0.05);
     const dist = mund.distanceTo(this.spieler.pos);
-    this.ton.spielen('schussBot', { pos: mund, laut: 0.85, ref: 4, tief: dist > 8 ? Math.max(900, 9000 * 8 / dist) : undefined, hall: 0.7 });
+    if (!o.stumm) this.ton.spielen(o.ton || 'schussBot', { pos: mund, laut: o.laut || 0.85, ref: 4, tief: dist > 8 ? Math.max(900, 9000 * 8 / dist) : undefined, hall: 0.7 });
     // knapp vorbei: Knall und Zischen am Ohr, damit man merkt, dass man beschossen wird
-    if (!zone && !s.tot) {
+    if (!zone && !s.tot && !o.stumm) {
       const a = this.augePos(), t = (a.x - mund.x) * dir.x + (a.y - mund.y) * dir.y + (a.z - mund.z) * dir.z;
       if (t > 1 && t < maxT) {
         const n = mund.clone().addScaledVector(dir, t), d = n.distanceTo(a);
         if (d < 1.8) { this.ton.spielen('vorbei', { pos: n, laut: 0.8 * (1 - d / 2.2), ref: 1, hall: 0.05 }); this.kameraRuck(0.004); }
       }
     }
-    if (zone) s.treffer(zone === 'kopf' ? schaden * 1.8 : schaden, bot.pos, this);
+    if (zone) s.treffer(zone === 'kopf' ? schaden * (o.kopfMal || 1.8) : schaden, bot.pos, this);
     else if (welt) {
       if (dist < 45) this.effekte.einschlag(punkt, welt.normale, welt.c.stoff, welt.c);
-      if (punkt.distanceTo(this.spieler.pos) < 12) this.ton.spielen(welt.c.stoff === 'metall' ? 'einschlagMetall' : welt.c.stoff === 'holz' ? 'einschlagHolz' : 'einschlagBeton', { pos: punkt, laut: 0.5, hall: 0.15 });
+      if (!o.stumm && punkt.distanceTo(this.spieler.pos) < 12) this.ton.spielen(welt.c.stoff === 'metall' ? 'einschlagMetall' : welt.c.stoff === 'holz' ? 'einschlagHolz' : 'einschlagBeton', { pos: punkt, laut: 0.5, hall: 0.15 });
       if (welt.c.hp !== undefined) welt.c.hp -= 30;
     }
   }
@@ -419,6 +432,7 @@ class Spiel {
     this.zeit += dt;
     const s = this.spieler;
     if (s.tot && this.modus === 'kern') { $('tod-zeit').textContent = Math.max(0, Math.ceil(this.auftrag.t)); this.auftrag.tick(dt); for (const b of this.bots) b.tick(dt); return; }
+    if (this.modus === 'ansturm') { if (!this.testBenutzt) this.testBenutzt = Object.values(this.test).some(Boolean); if (s.tot) { $('tod-zeit').textContent = Math.max(0, Math.ceil(this.ansturm.t)); this.ansturm.tick(dt); for (const b of this.bots) b.tick(dt); return; } }
     if (s.tot) {
       this.todUhr -= dt; $('tod-zeit').textContent = Math.max(0, Math.ceil(this.todUhr));
       if (this.todUhr <= 0) this.modusStart(this.modus, true);
@@ -431,7 +445,7 @@ class Spiel {
     this.held.tick(dt);
     if (this.auftrag.an && this.auftrag.phase === 'vor') { this.auftrag.tick(dt); return; }
     for (const b of this.bots) b.tick(dt);
-    if (this.auftrag.an) this.auftrag.tick(dt);
+    if (this.auftrag.an) this.auftrag.tick(dt); if (this.ansturm.an) this.ansturm.tick(dt);
   }
 
   bild(dt, ticks) {
@@ -458,7 +472,7 @@ class Spiel {
         this.welt.zeit.value += dt;
         this.held.bild(dt);
         this.hud.bild(dt);
-        if (this.auftrag.an) this.auftrag.bild(dt);
+        if (this.auftrag.an) this.auftrag.bild(dt); if (this.ansturm.an) this.ansturm.bild(dt);
         this.zonenBild();
       }
       const vor = (this._vor ||= new THREE.Vector3()).set(0, 0, -1).applyQuaternion(k.quaternion);
@@ -478,6 +492,11 @@ class Spiel {
   }
 }
 
+// Räumen: je nach Schwierigkeit stehen besondere Gegner zwischen den Soldaten, jedes Mal woanders
+function aufstellen(bots) {
+  const m = (l) => l.map((t) => [Math.random(), t]).sort((a, b) => a[0] - b[0]).map((q) => q[1]), T = m(['ramme', 'schott', 'nadel']).slice(0, { leicht: 1, mittel: 1, schwer: 2 }[E.schwierigkeit] || 0), wo = m(bots.map((_, i) => i));
+  return bots.map((b, i) => ({ ...b, typ: T[wo.indexOf(i)] || 'soldat' }));
+}
 function kugel(o, d, c, rad) {
   const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z, b = ox * d.x + oy * d.y + oz * d.z, cc = ox * ox + oy * oy + oz * oz - rad * rad, h = b * b - cc;
   if (h < 0) return -1; const t = -b - Math.sqrt(h); return t >= 0 ? t : -1;

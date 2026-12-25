@@ -32,7 +32,7 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
 export const neueProbe = () => ({ uP0: { value: new THREE.Vector3(0.4, 0.4, 0.4) }, uPx: { value: new THREE.Vector3() }, uPy: { value: new THREE.Vector3() }, uPz: { value: new THREE.Vector3() } });
 
 export function lichtMaterial(mat, modus, o = {}) {
-  const treffer = o.treffer ? { uTreffer: { value: 0 }, uLeucht: { value: 1 } } : null; mat.userData.treffer = treffer;
+  const treffer = o.treffer === true ? { uTreffer: { value: 0 }, uLeucht: { value: 1 } } : o.treffer || null; mat.userData.treffer = treffer; // ein Objekt übergeben = Trefferglühen teilen
   const probe = modus === 'probe' ? o.probe || neueProbe() : null;
   mat.userData.probe = probe;
   if (o.gepackt) mat.normalScale.y = Math.abs(mat.normalScale.y);

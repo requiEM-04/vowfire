@@ -1,11 +1,12 @@
 // Menüs: Hauptmenü, Pause, Einstellungen, Steuerung, Rundenende, Testtafel
-import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.9.0';
-import { ein, fangen } from './eingabe.js?v=0.9.0';
-import { SYMBOLE, tastenName } from './hud.js?v=0.9.0';
-import { HELDEN } from './held.js?v=0.9.0';
-import { KERN } from './auftrag.js?v=0.9.0';
-import { KARTEN } from './karte.js?v=0.9.0';
-import * as konto from './konto.js?v=0.9.0';
+import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.10.0';
+import { ein, fangen } from './eingabe.js?v=0.10.0';
+import { SYMBOLE, tastenName } from './hud.js?v=0.10.0';
+import { HELDEN } from './held.js?v=0.10.0';
+import { KERN } from './auftrag.js?v=0.10.0';
+import { KARTEN } from './karte.js?v=0.10.0';
+import { zeile as rekordZeile } from './rekorde.js?v=0.10.0';
+import * as konto from './konto.js?v=0.10.0';
 
 const $ = (id) => document.getElementById(id);
 const WAHL = [['moduswahl', 'modus'], ['schwierigkeit', 'schwierigkeit'], ['kartenwahl', 'karte'], ['waffenwahl', 'waffe']];
@@ -25,18 +26,19 @@ export class Menue {
     $('fang-hinweis').addEventListener('click', () => { $('fang-hinweis').classList.add('aus'); fangen(); });
     $('leinwand').addEventListener('click', () => { if (this.spiel.modus !== 'menue' && this.spiel.modus !== 'leistung' && !ein.gefangen && !this.spiel.ende && !SCHIRME.some((s) => this.offen(s))) fangen(); });
     addEventListener('keydown', (e) => { if (e.code === 'F2') { e.preventDefault(); this.testtafel(); } });
-    $('heldwahl').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { E.held = b.dataset.w; speichern(); this.heldBauen(); }));
+    $('heldwahl').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { E.held = b.dataset.w; speichern(); this.heldBauen(); this.schwierigkeitZeigen(); }));
     this.heldBauen();
     this.kontoStarten();
   }
 
   offen(id) { return !$(id).classList.contains('aus'); }
-  zeigen(id) { document.body.classList.toggle('im-menue', this.spiel.modus === 'menue'); for (const s of SCHIRME) $(s).classList.toggle('aus', s !== id); if (id === 'menue') $('hud').classList.add('aus'); }
+  zeigen(id) { document.body.classList.toggle('im-menue', this.spiel.modus === 'menue'); for (const s of SCHIRME) $(s).classList.toggle('aus', s !== id); if (id === 'menue') { $('hud').classList.add('aus'); this.schwierigkeitZeigen(); $('menue').scrollTop = 0; } }
   alleZu() { for (const s of SCHIRME) $(s).classList.add('aus'); }
 
   schwierigkeitZeigen() {
     for (const [id, k] of WAHL) $(id).querySelectorAll('button').forEach((b) => { b.classList.toggle('an', b.dataset.w === E[k]); b.setAttribute('aria-pressed', b.dataset.w === E[k]); });
-    $('spiel-art').textContent = `${E.modus === 'kern' ? 'Kern' : 'Räumen'} · ${(KARTEN[E.karte] || KARTEN.rohbau).name} · ${E.modus === 'kern' ? KERN.gegner[E.schwierigkeit] : 5} Gegner`;
+    $('spiel-art').textContent = `${{ kern: 'Kern', ansturm: 'Ansturm' }[E.modus] || 'Räumen'} · ${(KARTEN[E.karte] || KARTEN.rohbau).name} · ${E.modus === 'ansturm' ? 'Wellen' : (E.modus === 'kern' ? KERN.gegner[E.schwierigkeit] : 5) + ' Gegner'}`;
+    $('modus-text').textContent = { kern: 'Runden mit Ziel: Kern legen oder entschärfen.', ansturm: 'Welle um Welle, dazwischen eine Verstärkung wählen.' }[E.modus] || 'Alle fünf Gegner ausschalten.'; $('rekord-zeile').textContent = rekordZeile(E);
   }
 
   aktion(a) {

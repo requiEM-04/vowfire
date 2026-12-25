@@ -1,9 +1,10 @@
 // HUD: Fadenkreuz, Treffermarken, Richtungsbögen, Leben, Munition, Fähigkeiten, Meldungen, Schadenszahlen
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.9.0';
-import { HELDEN, ULTI_PUNKTE } from './held.js?v=0.9.0';
-import { WAFFEN } from './waffen_daten.js?v=0.9.0';
-import { ein } from './eingabe.js?v=0.9.0';
+import { E } from './einstellungen.js?v=0.10.0';
+import { HELDEN, ULTI_PUNKTE } from './held.js?v=0.10.0';
+import { WAFFEN } from './waffen_daten.js?v=0.10.0';
+import { punkteText } from './rekorde.js?v=0.10.0';
+import { ein } from './eingabe.js?v=0.10.0';
 
 const CACHE = {};
 const $ = (id) => CACHE[id] || (CACHE[id] = document.getElementById(id));
@@ -64,7 +65,7 @@ export class Hud {
 
   treffer(art) {
     // art: 'rumpf' | 'kopf' | 'kill'. Marke springt kurz auf und zieht sich zusammen
-    const m = this.marke; m.className = art; this.markeZeit = this.markeMax = art === 'kill' ? 0.42 : art === 'kopf' ? 0.2 : 0.14; this.markeGr = art === 'kill' ? 46 : art === 'kopf' ? 36 : 28;
+    const m = this.marke; m.className = art; this.markeZeit = this.markeMax = art === 'kill' ? 0.42 : art === 'kopf' || art === 'akku' ? 0.2 : 0.14; this.markeGr = art === 'kill' ? 46 : art === 'kopf' || art === 'akku' ? 36 : art === 'platte' ? 20 : 28;
   }
 
   richtungTreffer(quelle, sp) {
@@ -115,7 +116,7 @@ export class Hud {
     }
     // Leben
     text($('leben-zahl'), Math.ceil(s.leben));
-    stil($('leben-balken'), 'transform', `scaleX(${s.leben / 100})`); this.spur = Math.max(s.leben, this.spur - dt * 45); if (s.leben >= 100) this.spur = 100; stil($('leben-spur'), 'transform', `scaleX(${(this.spur / 100).toFixed(3)})`);
+    stil($('leben-balken'), 'transform', `scaleX(${(s.leben / s.maxLeben).toFixed(3)})`); this.spur = Math.max(s.leben, this.spur - dt * 45); if (s.leben >= s.maxLeben) this.spur = s.maxLeben; stil($('leben-spur'), 'transform', `scaleX(${Math.min(1, this.spur / s.maxLeben).toFixed(3)})`);
     if (this._knapp !== s.leben < 35) { this._knapp = s.leben < 35; $('leben-box').classList.toggle('knapp', this._knapp); }
     stil($('vignette'), 'opacity', String(s.leben < 40 ? Math.round((1 - s.leben / 40) * 90) / 100 : 0));
     // Munition
@@ -138,6 +139,7 @@ export class Hud {
       const n = a.punkte ?? a.ladungen; if (n !== undefined && d._n !== n) { d._n = n; const voll = a.punkte !== undefined; d.querySelectorAll('.ladungen i').forEach((el, i) => el.classList.toggle(voll ? 'voll' : 'leer', voll ? i < n : i >= n)); }
     }
     // Runde
+    if (sp.modus === 'ansturm') { const A = sp.ansturm; text($('runde-zeit'), `WELLE ${A.welle}`); const g = $('runde-gegner'), t = `${KOPF.replace('<svg', '<svg class="k"')}<b>${A.noch()}</b><em>${punkteText(A.punkte)}</em>`; if (g._t !== t) { g._t = t; g._nr = -1; g.innerHTML = t; } this.koepfe = []; return; }
     if (sp.modus === 'raeumen' || sp.modus === 'kern') {
       const t = sp.rundenZeit; if (sp.modus === 'raeumen') text($('runde-zeit'), `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`);
       const g = $('runde-gegner'); if (this.koepfe.length !== sp.bots.length || g._nr !== sp.rundenNr) { // neue Runde

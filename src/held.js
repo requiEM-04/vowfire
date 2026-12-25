@@ -1,8 +1,8 @@
 // Gemeinsames aller Helden: Werkzeuge in der Hand, Abklingzeiten, Ladungen, Ulti-Punkte, Würfe.
 // Jeder Held hat vier Plätze (C, Q, E, X). Was darin steckt, steht in HELDEN; das Verhalten in rebar.js und hush.js.
 import * as THREE from 'three';
-import { tasteFrisch } from './eingabe.js?v=0.9.0';
-import { klonen, freigeben } from './modelle.js?v=0.9.0';
+import { tasteFrisch } from './eingabe.js?v=0.10.0';
+import { klonen, freigeben } from './modelle.js?v=0.10.0';
 
 export const PLAETZE = ['faehC', 'faehQ', 'faehE', 'faehX'];
 export const ULTI_PUNKTE = 7;
@@ -68,7 +68,7 @@ export class Held {
   zurueck(k) { const p = this.def.plaetze[k]; if (p.ladungen) this.ladungen[k] = Math.min(p.ladungen, this.ladungen[k] + 1); else this.uhr[k] = 0; }
 
   tick(dt) {
-    const sp = this.spiel, t = dt * (sp.test.keinAbkling ? 50 : 1);
+    const sp = this.spiel, t = dt * (sp.test.keinAbkling ? 50 : 1) * (sp.boni.abkling || 1);
     for (const [k, p] of Object.entries(this.def.plaetze)) {
       if (p.ladungen) { if (this.ladungen[k] < p.ladungen) { this.uhr[k] += t; if (this.uhr[k] >= p.zeit) { this.uhr[k] = 0; this.ladungen[k]++; } } }
       else this.uhr[k] = Math.max(0, this.uhr[k] - t);
