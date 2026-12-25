@@ -1,10 +1,10 @@
 // HUD: Fadenkreuz, Treffermarken, Richtungsbögen, Leben, Munition, Fähigkeiten, Meldungen, Schadenszahlen
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.10.0';
-import { HELDEN, ULTI_PUNKTE } from './held.js?v=0.10.0';
-import { WAFFEN } from './waffen_daten.js?v=0.10.0';
-import { punkteText } from './rekorde.js?v=0.10.0';
-import { ein } from './eingabe.js?v=0.10.0';
+import { E } from './einstellungen.js?v=0.11.0';
+import { HELDEN, ULTI_PUNKTE } from './held.js?v=0.11.0';
+import { WAFFEN } from './waffen_daten.js?v=0.11.0';
+import { punkteText } from './rekorde.js?v=0.11.0';
+import { ein } from './eingabe.js?v=0.11.0';
 
 const CACHE = {};
 const $ = (id) => CACHE[id] || (CACHE[id] = document.getElementById(id));
@@ -20,6 +20,10 @@ export const SYMBOLE = {
   koeder: '<svg viewBox="0 0 32 32"><path d="M9 11h5l6-5v16l-6-5H9z" fill="currentColor"/><path d="M13 19l-5 9M15 19v10M17 20l4 8" stroke="currentColor" stroke-width="2"/><path d="M23 10l3 4-3 4M27 7l4 7-4 7" fill="none" stroke="var(--akzent)" stroke-width="2.2"/></svg>',
   lot: '<svg viewBox="0 0 32 32"><path d="M6 18a14 14 0 0 1 20 0M10 22a8.5 8.5 0 0 1 12 0" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M2 14a20 20 0 0 1 28 0" fill="none" stroke="var(--akzent)" stroke-width="2.4"/><path d="M14 25h4v4h-4z" fill="var(--akzent)"/></svg>',
   stille: '<svg viewBox="0 0 32 32"><path d="M10 3v10l6 6 6-6V3" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="bevel"/><path d="M16 19v11" stroke="currentColor" stroke-width="3.6"/><path d="M3 6l4 4M3 14l4-1M29 6l-4 4M29 14l-4-1" stroke="var(--akzent)" stroke-width="2.4"/></svg>',
+  blende: '<svg viewBox="0 0 32 32"><path d="M12 11h8l3 5-3 5h-8l-3-5z" fill="currentColor"/><path d="M16 2v5M16 25v5M4 6l5 4M28 6l-5 4M4 26l5-4M28 26l-5-4M1 16h5M26 16h5" stroke="var(--akzent)" stroke-width="2.4"/></svg>',
+  trug: '<svg viewBox="0 0 32 32"><path d="M8 4h7v6H8zM6 12h11v9h-3v9H9v-9H6z" fill="currentColor"/><path d="M20 4h5v6h-4M20 12h7v9h-3v9h-5v-8" fill="none" stroke="var(--akzent)" stroke-width="2.2" stroke-dasharray="3.4 1.8"/></svg>',
+  schranke: '<svg viewBox="0 0 32 32"><path d="M2 8h6v16H2zM24 8h6v16h-6z" fill="currentColor"/><path d="M9 16h14" stroke="var(--akzent)" stroke-width="2.6"/><path d="M16 8v4M16 20v4" stroke="var(--akzent)" stroke-width="2"/></svg>',
+  linse: '<svg viewBox="0 0 32 32"><circle cx="18" cy="13" r="9" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 20L4 29" stroke="currentColor" stroke-width="4"/><path d="M9 13h20M25 9l4 4-4 4" fill="none" stroke="var(--akzent)" stroke-width="2.4"/></svg>',
 };
 const KOPF = '<svg viewBox="0 0 16 16"><path d="M3 5l3-3h4l3 3v6l-2 3H5l-2-3z" fill="currentColor"/><path d="M4 6.5h8v2H4z" fill="#101214"/></svg>';
 
@@ -38,7 +42,7 @@ export class Hud {
 
   // Kacheln für die vier Fähigkeiten des Helden bauen; am Handy sind sie zugleich die Knöpfe
   heldZeigen(id) {
-    const f = $('faehigkeiten'); f.innerHTML = ''; this.slots = {}; document.body.classList.toggle('held-hush', id === 'hush');
+    const f = $('faehigkeiten'); f.innerHTML = ''; this.slots = {}; for (const h of Object.keys(HELDEN)) document.body.classList.toggle('held-' + h, h === id);
     for (const [k, p] of Object.entries(HELDEN[id].plaetze)) {
       const d = document.createElement('div'); d.className = 'faeh' + (k === 'faehX' ? ' ulti' : ''); d.dataset.t = k;
       d.innerHTML = `<div class="kachel"><div class="abkling"></div><div class="symbol">${SYMBOLE[p.bild]}</div><div class="zeit"></div><div class="laeuft"></div></div><div class="fuss"><span class="taste"></span><span class="name">${p.kurz}</span></div>` +

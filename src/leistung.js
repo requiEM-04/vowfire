@@ -1,8 +1,8 @@
 // Leistungstest: feste Kamerafahrt durch den Rohbau mit Schüssen, Schnellbeton und Sprengung.
 // Misst Bilder pro Sekunde, 1-%-Tief, schlechtestes Bild, JS-Zeit, Draw Calls und Dreiecke.
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.10.0';
-import { ein } from './eingabe.js?v=0.10.0';
+import { E } from './einstellungen.js?v=0.11.0';
+import { ein } from './eingabe.js?v=0.11.0';
 
 const DAUER = 24;        // Sekunden gemessen
 const VORLAUF = 2;       // Sekunden Aufwärmen (nicht gemessen)

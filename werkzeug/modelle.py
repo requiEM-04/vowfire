@@ -17,6 +17,7 @@ STOFF = {
     'rot': ('#a8141c', .46, .1, '#b9a8a2', .36, .9, .75, 0), 'rot_d': ('#4e0c14', .55, .15, '#a39490', .4, .8, .7, 0), 'rahmen': ('#25282c', .45, .75, '#80858a', .3, 1, .8, 0), 'stoff': ('#26282b', .92, 0, '#37393c', .9, 0, .3, 0),
     'visier': ('#ffc27a', .25, 0, '#ffc27a', .25, 0, 0, 1), 'glut': ('#ff3a18', .3, 0, '#ff3a18', .3, 0, 0, 1), 'holz': ('#8d673c', .62, 0, '#b08a5a', .7, 0, .6, 0), 'gelb': ('#d99a12', .5, .05, '#b9b09a', .4, .6, .7, 0),
     'plane': ('#4d4a3c', .94, 0, '#6d6955', .9, 0, .35, 0), 'plane_h': ('#7a2226', .92, 0, '#99585a', .9, 0, .35, 0), 'visier_glas': ('#1a2226', .12, .3, '#1a2226', .12, .3, 0, 0),
+    'violett': ('#6b4fd0', .44, .08, '#b4aad0', .38, .6, .7, 0), 'violett_glut': ('#b79bff', .3, 0, '#b79bff', .3, 0, 0, 1),
     'mint': ('#2fae9e', .46, .05, '#a9bdb8', .4, .6, .7, 0), 'mint_glut': ('#58ffe2', .3, 0, '#58ffe2', .3, 0, 0, 1), 'schaum': ('#33383b', .97, 0, '#40464a', .95, 0, .25, 0), 'nacht': ('#2a3138', .5, .45, '#8e989e', .3, 1, .9, 0),
 }
 def reset(): bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -455,6 +456,39 @@ def stimmgabel():
     o += [rohr((0, 0, .012), (0, 0, -.030), .0105, 'stahl', n=20), rohr((0, 0, -.024), (0, 0, -.044), .0215, 'mint', n=28, fase=.003), rohr((0, 0, -.044), (0, 0, -.160), .0165, 'gummi', r2=.0185, n=24, fase=.002), rohr((0, 0, -.160), (0, 0, -.178), .0215, 'nacht', n=28, fase=.004), rohr((0, 0, -.178), (0, 0, -.1805), .012, 'mint_glut', n=20)]
     for i in range(8): o.append(rohr((0, 0, -.054 - i * .0125), (0, 0, -.060 - i * .0125), .0192, 'schwarz', n=24, fase=.0015))
     K = zusammen(o, 'stimmgabel'); backen([K], 'stimmgabel', 512, .003); raus('stimmgabel.glb')
+# ---------- Glare: Geräte der Licht-Technikerin ----------
+def blende():
+    """Blendlaterne: acht Lamellen um einen leuchtenden Kern"""
+    reset(); o = [rohr((0, 0, -.034), (0, 0, .034), .033, 'violett_glut', n=24)]
+    for s in (-1, 1): o += [rohr((0, 0, s * .034), (0, 0, s * .052), .050, 'nacht', r2=.036, n=8, fase=.004, seg=2), rohr((0, 0, s * .030), (0, 0, s * .036), .0535, 'violett', n=8, fase=.002), rohr((0, 0, s * .052), (0, 0, s * .060), .018, 'stahl', n=20, fase=.002)]
+    for i in range(8): w = i / 8 * 6.283 + .39; o.append(box((math.cos(w) * .044, math.sin(w) * .044, 0), (.020, .0055, .066), 'nacht', .0015, rot=(0, 0, math.degrees(w) + 28)))
+    o += [box((0, .026, .062), (.016, .050, .006), 'stahl', .0015, rot=(-8, 0, 0)), rohr((0, 0, .060), (0, 0, .068), .009, 'violett_glut', n=14), schlauch([(.022, -.012, .058), (.040, -.020, .062), (.046, -.034, .054), (.030, -.040, .052)], .0022, 'brueniert', 6, 8)]
+    for i in range(4): w = i / 4 * 6.283 + .785; o += schraube((math.cos(w) * .029, math.sin(w) * .029, .0525), (0, 0, 1), .0038)
+    K = zusammen(o, 'blende'); backen([K], 'blende', 512, .003); raus('blende.glb')
+def projektor():
+    """Handprojektor: drei Linsen vorn, Kühlrippen oben, Schiebebild hinten"""
+    reset(); o = [quer([(-.046, -.030), (.046, -.030), (.054, -.020), (.054, .024), (.044, .036), (-.044, .036), (-.054, .024), (-.054, -.020)], -.070, .062, 'nacht', .006, 3), box((0, -.002, -.034), (.070, .100, .010), 'violett', .003)]
+    for x, z, r in ((0, .004, .023), (-.034, .010, .0115), (.034, .010, .0115)): o += [rohr((x, .058, z), (x, .086, z), r + .005, 'brueniert', r2=r + .007, n=28, fase=.0015), rohr((x, .078, z), (x, .0835, z), r, 'violett_glut', n=26), dreh([(r + .0045, .084), (r + .0085, .084), (r + .0085, .090), (r + .0045, .090), (r + .0045, .084)], 'violett', 28, 0, (x, 0, z))]
+    for i in range(7): o.append(box((0, -.050 + i * .0145, .041), (.066, .0055, .014), 'stahl', .0012))
+    o += [box((0, -.0715, .004), (.076, .005, .042), 'schwarz', .002), box((0, -.0745, .004), (.030, .002, .034), 'violett_glut', .0004), profil([(-.040, -.028), (.012, -.028), (.000, -.062), (-.018, -.128), (-.060, -.122), (-.050, -.072)], .032, 'gummi', .008, seg=3), box((0, .012, -.044), (.008, .010, .024), 'stahl', .002, rot=(10, 0, 0))]
+    for s in (-1, 1): o += [box((s * .0545, -.004, .002), (.003, .066, .012), 'violett', .001)] + schraube((s * .054, -.052, .014), (s, 0, 0), .0042) + schraube((s * .054, .044, .014), (s, 0, 0), .0042)
+    K = zusammen(o, 'projektor'); backen([K], 'projektor', 1024, .003); raus('projektor.glb')
+def schranke():
+    """Lichtschranke: Rückseite liegt an der Wand (y=0), Strahl nach vorn"""
+    reset(); o = [box((0, .008, 0), (.090, .016, .150), 'brueniert', .004), quer([(-.032, -.056), (.032, -.056), (.040, -.046), (.040, .046), (.032, .056), (-.032, .056), (-.040, .046), (-.040, -.046)], .014, .056, 'nacht', .005, 3, .9), box((0, .036, .050), (.050, .040, .008), 'violett', .002), box((0, .036, -.050), (.050, .040, .008), 'violett', .002)]
+    o += [rohr((0, .050, 0), (0, .078, 0), .021, 'brueniert', r2=.017, n=26, fase=.002), rohr((0, .070, 0), (0, .0795, 0), .0125, 'violett_glut', n=22), dreh([(.0225, .058), (.0265, .058), (.0265, .066), (.0225, .066), (.0225, .058)], 'violett', 28)]
+    for z in (-.032, .032): o.append(box((0, .057, z), (.034, .003, .005), 'violett_glut', .0006))
+    for x in (-1, 1):
+        for z in (-1, 1): o += [rohr((x * .036, .012, z * .066), (x * .036, .023, z * .066), .0068, 'stahl', n=6, fase=.001)]
+    K = zusammen(o, 'schranke'); backen([K], 'schranke', 512, .003); raus('schranke.glb')
+def brennglas():
+    """Große Linse im Ring mit Griff; das Glas selbst zeichnet das Spiel"""
+    reset(); ring = lambda r0, r1, y0, y1, st: dreh([(r0, y0), (r1, y0), (r1, y1), (r0, y1), (r0, y0)], st, 56)
+    o = [ring(.088, .108, -.013, .013, 'nacht'), ring(.084, .0885, -.006, .006, 'violett_glut'), ring(.1075, .1125, -.005, .005, 'violett')]
+    for i in range(8): w = i / 8 * 6.283 + .39; o.append(box((math.cos(w) * .108, 0, math.sin(w) * .108), (.016, .034, .024), 'brueniert', .003, rot=(0, -math.degrees(w), 0)))
+    o += [rohr((0, 0, -.108), (0, 0, -.142), .015, 'stahl', n=20, fase=.002), rohr((0, 0, -.138), (0, 0, -.152), .021, 'violett', n=24, fase=.003), rohr((0, 0, -.152), (0, 0, -.258), .0165, 'gummi', r2=.0185, n=22, fase=.002), rohr((0, 0, -.258), (0, 0, -.274), .021, 'nacht', n=24, fase=.004)]
+    for i in range(6): o.append(rohr((0, 0, -.164 - i * .0145), (0, 0, -.171 - i * .0145), .0192, 'schwarz', n=22, fase=.0015))
+    K = zusammen(o, 'brennglas'); backen([K], 'brennglas', 512, .003); raus('brennglas.glb')
 # ---------- Zündkern (Modus "Kern") ----------
 def kern():
     reset(); acht = lambda r: [(r * math.cos(math.radians(45 * i + 22.5)), r * math.sin(math.radians(45 * i + 22.5))) for i in range(8)]
@@ -575,5 +609,5 @@ def koloss():
     w += [rohr((0, y, .010), (0, y + .024, .010), .056, 'stahl', n=26, fase=.004) for y in (.20, .40, .600)] + [rohr((0, .19, .010), (0, .62, .010), .012, 'stahl', n=12)]
     ausruesten('koloss', {'rumpf': r, 'kopf': k, **b}, 1024, (w, (0, .650, .010)))
 
-for f in (hauer, dorn, senkblei, bot, kartusche, bolzengeraet, hammer, sprengladung, daempfer, koeder, echolot, stimmgabel, kern, ramme, schott, nadel, koloss):
+for f in (hauer, dorn, senkblei, bot, kartusche, bolzengeraet, hammer, sprengladung, daempfer, koeder, echolot, stimmgabel, blende, projektor, schranke, brennglas, kern, ramme, schott, nadel, koloss):
     if not NUR or f.__name__ in NUR: f()

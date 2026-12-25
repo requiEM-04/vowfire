@@ -1,6 +1,6 @@
 // Spieler: Kapsel-Bewegung (eigene Kollision gegen Kartenblöcke), Augenhöhe, Schritte
 import * as THREE from 'three';
-import { ein, taste, tasteFrisch } from './eingabe.js?v=0.10.0';
+import { ein, taste, tasteFrisch } from './eingabe.js?v=0.11.0';
 
 export const SP = {
   radius: 0.35, hoehe: 1.8, hoeheGeduckt: 1.3,

@@ -1,12 +1,12 @@
 // Menüs: Hauptmenü, Pause, Einstellungen, Steuerung, Rundenende, Testtafel
-import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.10.0';
-import { ein, fangen } from './eingabe.js?v=0.10.0';
-import { SYMBOLE, tastenName } from './hud.js?v=0.10.0';
-import { HELDEN } from './held.js?v=0.10.0';
-import { KERN } from './auftrag.js?v=0.10.0';
-import { KARTEN } from './karte.js?v=0.10.0';
-import { zeile as rekordZeile } from './rekorde.js?v=0.10.0';
-import * as konto from './konto.js?v=0.10.0';
+import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.11.0';
+import { ein, fangen } from './eingabe.js?v=0.11.0';
+import { SYMBOLE, tastenName } from './hud.js?v=0.11.0';
+import { HELDEN } from './held.js?v=0.11.0';
+import { KERN } from './auftrag.js?v=0.11.0';
+import { KARTEN } from './karte.js?v=0.11.0';
+import { zeile as rekordZeile } from './rekorde.js?v=0.11.0';
+import * as konto from './konto.js?v=0.11.0';
 
 const $ = (id) => document.getElementById(id);
 const WAHL = [['moduswahl', 'modus'], ['schwierigkeit', 'schwierigkeit'], ['kartenwahl', 'karte'], ['waffenwahl', 'waffe']];
@@ -207,7 +207,7 @@ export class Menue {
 
   // ---------- Fähigkeiten im Menü ----------
   heldBauen() {
-    const h = HELDEN[E.held] ? E.held : (E.held = 'rebar'), H = HELDEN[h]; $('held-name').textContent = H.name; $('held-rolle').textContent = H.rolle; document.body.classList.toggle('menue-hush', h === 'hush');
+    const h = HELDEN[E.held] ? E.held : (E.held = 'rebar'), H = HELDEN[h]; $('held-name').textContent = H.name; $('held-rolle').textContent = H.rolle; for (const n of Object.keys(HELDEN)) document.body.classList.toggle('menue-' + n, n === h);
     $('heldwahl').querySelectorAll('button').forEach((b) => { b.classList.toggle('an', b.dataset.w === h); b.setAttribute('aria-pressed', b.dataset.w === h); });
     $('faehigkeit-liste').innerHTML = Object.entries(H.plaetze).map(([k, p]) => `<div><div class="symbol">${SYMBOLE[p.bild]}</div><div><b>${ein.touch ? '' : `<kbd>${tastenName(E.tasten[k])}</kbd>`}${p.name}</b><i>${p.text}</i></div></div>`).join('');
   }

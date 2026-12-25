@@ -1,8 +1,8 @@
 // Gemeinsames aller Helden: Werkzeuge in der Hand, Abklingzeiten, Ladungen, Ulti-Punkte, Würfe.
-// Jeder Held hat vier Plätze (C, Q, E, X). Was darin steckt, steht in HELDEN; das Verhalten in rebar.js und hush.js.
+// Jeder Held hat vier Plätze (C, Q, E, X). Was darin steckt, steht in HELDEN; das Verhalten in rebar.js, hush.js und glare.js.
 import * as THREE from 'three';
-import { tasteFrisch } from './eingabe.js?v=0.10.0';
-import { klonen, freigeben } from './modelle.js?v=0.10.0';
+import { tasteFrisch } from './eingabe.js?v=0.11.0';
+import { klonen, freigeben } from './modelle.js?v=0.11.0';
 
 export const PLAETZE = ['faehC', 'faehQ', 'faehE', 'faehX'];
 export const ULTI_PUNKTE = 7;
@@ -24,6 +24,15 @@ export const HELDEN = {
       faehQ: { bild: 'koeder', kurz: 'Köder', name: 'Echo-Köder', text: 'Spielt falsche Schritte und Schüsse ab und lockt Gegner an.', zeit: 24 },
       faehE: { bild: 'lot', kurz: 'Echolot', name: 'Echolot', text: 'Zeigt 4 s lang alle Gegner, die Geräusche machen.', zeit: 26 },
       faehX: { bild: 'stille', kurz: 'Stille', name: 'Totenstille', text: 'Ulti. Gegner bis 25 m hören 8 s nichts und reagieren langsamer.' },
+    },
+  },
+  glare: {
+    name: 'GLARE', rolle: 'Licht-Technikerin · entscheidet, was gesehen wird', akzent: 0xa98bff, waffenAkzent: [0.17, 0.09, 0.62],
+    plaetze: {
+      faehC: { bild: 'blende', kurz: 'Blende', name: 'Blendlaterne', text: 'Wer hinsieht, ist kurz blind. Dich blendet sie nie. 2 Ladungen.', ladungen: 2, zeit: 20 },
+      faehQ: { bild: 'trug', kurz: 'Trugbild', name: 'Trugbild', text: 'Eine Figur aus Licht rennt los und zieht das Feuer auf sich.', zeit: 24 },
+      faehE: { bild: 'schranke', kurz: 'Schranke', name: 'Lichtschranke', text: 'An die Wand setzen. Wer durchläuft, wird gezeigt und langsam. 2 Ladungen.', ladungen: 2, zeit: 22 },
+      faehX: { bild: 'linse', kurz: 'Linse', name: 'Brennglas', text: 'Ulti. 8 s lang gehen Schüsse durch Wände, Gegner vor dir leuchten.' },
     },
   },
 };
@@ -51,6 +60,8 @@ export class Held {
   punkt() { this.ulti = Math.min(ULTI_PUNKTE, this.ulti + 1); }
   zugEnde() { }
   schluckt() { return false; }
+  trugbild() { return null; }   // Figur, die Gegner statt des Spielers sehen können
+  durchWand() { return 0; }     // Schadensanteil durch Wände, 0 = Wände halten Schüsse auf
 
   werkzeugZeigen(n, dauer) {
     for (const [k, g] of Object.entries(this.werkzeuge)) g.visible = k === n;

@@ -1,5 +1,5 @@
 :root { --akzent: #ff7a2a; --akzent-hell: #ffb27a; --hell: #f1eee8; --leise: #a5a29b; --rot: #ff5346; --flaeche: rgba(17,19,22,.86); --linie: rgba(255,255,255,.11); --glut: 255,122,42;
-  --menuebild: url(assets/menue.webp?v=0.10.0);
+  --menuebild: url(assets/menue.webp?v=0.11.0);
   --ecke: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
 * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #101214; color: var(--hell); font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif; letter-spacing: .02em; }
@@ -57,15 +57,19 @@ kbd { font: inherit; display: inline-block; min-width: 1.7em; padding: 1px 6px; 
 @media (max-height: 640px) { #menue { padding: 4vh 5vw 3vh; } .unterzeile { margin: 8px 0 2.5vh; } .knopfreihe button { padding: 8px 16px; } .knopfreihe button.gross { padding: 11px 16px; } .faehigkeit-liste i { display: none; } .faehigkeit-liste .symbol { margin-bottom: 4px; } .version { padding-top: 10px; } }
 @media (max-width: 1100px) { .faehigkeit-liste { grid-template-columns: repeat(2, 1fr); } }
 
-/* Heldenwahl: Hush hat Mint statt Orange, auch im HUD */
+/* Heldenwahl: Hush hat Mint, Glare Violett statt Orange, auch im HUD */
 .heldwahl { display: flex; gap: 6px; margin-bottom: 14px; }
 .heldwahl button { position: relative; min-width: 128px; padding: 10px 16px; text-align: left; font-size: 16px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #c9c5bd; background: rgba(17,19,22,.80); border: 0; border-bottom: 3px solid rgba(255,255,255,.18); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
 .heldwahl button small { display: block; font-size: 11px; font-weight: 400; letter-spacing: .16em; opacity: .75; }
 .heldwahl button:hover { background: rgba(40,44,49,.9); } .heldwahl button.an { color: #17110c; background: #ff8a3d; border-bottom-color: #ffd0a6; } .heldwahl button[data-w=hush].an { background: #45d3be; border-bottom-color: #c4fff4; }
+body.held-glare #hud, body.menue-glare .heldenkarte, body.held-glare #wahl { --akzent: #a98bff; --akzent-hell: #d5c6ff; --glut: 169,139,255; }
+.heldwahl button[data-w=glare].an { background: #a98bff; border-bottom-color: #e6dcff; }
+body.menue-glare { --menuebild: url(assets/menue_glare.webp?v=0.11.0); }
 body.held-hush #hud, body.menue-hush .heldenkarte { --akzent: #3fe0c8; --akzent-hell: #9df3e4; --glut: 63,224,200; }
-body.menue-hush { --menuebild: url(assets/menue_hush.webp?v=0.10.0); }
+body.menue-hush { --menuebild: url(assets/menue_hush.webp?v=0.11.0); }
 .laeuft { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--akzent-hell); transform-origin: 0 0; transform: scaleX(0); }
 #stille { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(6,20,24,0) 38%, rgba(5,26,30,.62) 82%, rgba(20,86,80,.72) 100%); transition: opacity .5s; } body.stille #stille { opacity: 1; }
+body.brennglas #stille { opacity: 1; background: radial-gradient(ellipse at center, rgba(20,12,44,0) 46%, rgba(30,18,70,.34) 84%, rgba(110,82,220,.50) 100%); }
 
 body.im-menue #einstellungen, body.im-menue #steuerung, body.im-menue #konto { background: linear-gradient(rgba(13,15,18,.78), rgba(13,15,18,.88)), var(--menuebild) 62% 50% / cover no-repeat #14171b; }
 

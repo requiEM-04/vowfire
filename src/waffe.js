@@ -1,11 +1,11 @@
 // Waffe des Spielers: Schießen (Muster, Streuung), Nachladen, Ziehen, Waffe als eigene Bildebene
 import * as THREE from 'three';
-import { ein, tasteFrisch } from './eingabe.js?v=0.10.0';
-import { WAFFEN } from './waffen_daten.js?v=0.10.0';
-import { klonen, teil } from './modelle.js?v=0.10.0';
-import { E, wackelFaktor, blitzFaktor } from './einstellungen.js?v=0.10.0';
-import { Schwarm, BILD } from './schwarm.js?v=0.10.0';
-import { neueProbe } from './material.js?v=0.10.0';
+import { ein, tasteFrisch } from './eingabe.js?v=0.11.0';
+import { WAFFEN } from './waffen_daten.js?v=0.11.0';
+import { klonen, teil } from './modelle.js?v=0.11.0';
+import { E, wackelFaktor, blitzFaktor } from './einstellungen.js?v=0.11.0';
+import { Schwarm, BILD } from './schwarm.js?v=0.11.0';
+import { neueProbe } from './material.js?v=0.11.0';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion();

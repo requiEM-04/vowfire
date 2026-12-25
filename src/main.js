@@ -1,32 +1,33 @@
 // Vowfire – Hauptprogramm: Renderer, Schleife (fester Takt 1/120 s), Spielablauf
 import * as THREE from 'three';
-import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.10.0';
-import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.10.0';
-import { Welt } from './welt.js?v=0.10.0';
-import { ROHBAU, STAND, KARTEN } from './karte.js?v=0.10.0';
-import { Spieler, SP } from './spieler.js?v=0.10.0';
-import { Waffe } from './waffe.js?v=0.10.0';
-import { Effekte } from './effekte.js?v=0.10.0';
-import { Ton } from './ton.js?v=0.10.0';
-import { gegnerBauen, GEGNER_TEILE, strahlNetz } from './gegner.js?v=0.10.0';
-import { HELDEN } from './held.js?v=0.10.0';
-import { Rebar } from './rebar.js?v=0.10.0';
-import { Hush } from './hush.js?v=0.10.0';
-import { Hud } from './hud.js?v=0.10.0';
-import { modelleLaden, klonen, botBauen, gewehrBauen, ruesten } from './modelle.js?v=0.10.0';
-import { Menue } from './menue.js?v=0.10.0';
-import * as konto from './konto.js?v=0.10.0';
-import { Auftrag } from './auftrag.js?v=0.10.0';
-import { Ansturm } from './ansturm.js?v=0.10.0';
-import * as rekorde from './rekorde.js?v=0.10.0';
-import { Leistung } from './leistung.js?v=0.10.0';
-import { LOOK } from './material.js?v=0.10.0';
-import { himmelBauen } from './himmel.js?v=0.10.0';
-import { SONNE } from './licht_werte.js?v=0.10.0';
-import { textur } from './laden.js?v=0.10.0';
-import { Touch } from './touch.js?v=0.10.0';
+import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.11.0';
+import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.11.0';
+import { Welt } from './welt.js?v=0.11.0';
+import { ROHBAU, STAND, KARTEN } from './karte.js?v=0.11.0';
+import { Spieler, SP } from './spieler.js?v=0.11.0';
+import { Waffe } from './waffe.js?v=0.11.0';
+import { Effekte } from './effekte.js?v=0.11.0';
+import { Ton } from './ton.js?v=0.11.0';
+import { gegnerBauen, GEGNER_TEILE, strahlNetz } from './gegner.js?v=0.11.0';
+import { HELDEN } from './held.js?v=0.11.0';
+import { Rebar } from './rebar.js?v=0.11.0';
+import { Hush } from './hush.js?v=0.11.0';
+import { Glare, trugMaterial } from './glare.js?v=0.11.0';
+import { Hud } from './hud.js?v=0.11.0';
+import { modelleLaden, klonen, botBauen, gewehrBauen, ruesten } from './modelle.js?v=0.11.0';
+import { Menue } from './menue.js?v=0.11.0';
+import * as konto from './konto.js?v=0.11.0';
+import { Auftrag } from './auftrag.js?v=0.11.0';
+import { Ansturm } from './ansturm.js?v=0.11.0';
+import * as rekorde from './rekorde.js?v=0.11.0';
+import { Leistung } from './leistung.js?v=0.11.0';
+import { LOOK } from './material.js?v=0.11.0';
+import { himmelBauen } from './himmel.js?v=0.11.0';
+import { SONNE } from './licht_werte.js?v=0.11.0';
+import { textur } from './laden.js?v=0.11.0';
+import { Touch } from './touch.js?v=0.11.0';
 
-export const VERSION = 'v0.10.0';
+export const VERSION = 'v0.11.0';
 const TAKT = 1 / 120;
 const DEG = Math.PI / 180;
 const $ = (id) => document.getElementById(id);
@@ -71,7 +72,7 @@ class Spiel {
     this.spieler = new Spieler(this.welt);
     this.waffe = new Waffe(this);
     this.waffe.szene.environment = this.spiegel.rohbau;
-    this.helden = { rebar: new Rebar(this), hush: new Hush(this) }; this.held = this.helden.rebar;
+    this.helden = { rebar: new Rebar(this), hush: new Hush(this), glare: new Glare(this) }; this.held = this.helden.rebar;
     this.hud = new Hud(this); this.heldSetzen(E.held);
     this.auftrag = new Auftrag(this); this.auftrag.aus(); this.ansturm = new Ansturm(this);
     this.ein = ein; this.menue = new Menue(this);
@@ -114,8 +115,8 @@ class Spiel {
     const extra = new THREE.Group();
     const bot = botBauen(), gewehr = gewehrBauen(); bot.wurzel.position.copy(p).add(new THREE.Vector3(0, -1.6, 0)); extra.add(bot.wurzel, gewehr.netz); gewehr.netz.position.copy(p);
     for (const [n, w] of GEGNER_TEILE) { const b = botBauen(), t = ruesten(b, n), g = gewehrBauen(undefined, w); b.wurzel.position.copy(bot.wurzel.position); g.netz.position.copy(p); extra.add(b.wurzel, g.netz); if (t.schild) { t.schild.position.copy(p); extra.add(t.schild); } }
-    extra.add(strahlNetz(p));
-    for (const n of ['sprengladung', 'kartusche', 'daempfer', 'koeder', 'kern']) { const m = klonen(n); m.position.copy(p); extra.add(m); }
+    extra.add(strahlNetz(p)); const trug = botBauen(), trugWaffe = gewehrBauen(); trug.netz.material = trugMaterial(); trug.wurzel.position.copy(bot.wurzel.position); trugWaffe.netz.position.copy(p); trugWaffe.netz.traverse((o) => { if (o.isMesh) o.material = trugMaterial(); }); extra.add(trug.wurzel, trugWaffe.netz);
+    for (const n of ['sprengladung', 'kartusche', 'daempfer', 'koeder', 'blende', 'schranke', 'kern']) { const m = klonen(n); m.position.copy(p); extra.add(m); }
     const block = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.helden.rebar.betonMat); block.position.copy(p); block.castShadow = block.receiveShadow = true; extra.add(block);
     const fleck = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.waffe.punkt.material); fleck.position.copy(p); extra.add(fleck); // derselbe Shader wie Bot-Schatten und Schilder
     sz.add(extra);
@@ -284,15 +285,16 @@ class Spiel {
 
   schussAuswerten(o, dir, w, von, ohne = null, anteil = 1) {
     const welt = this.welt.strahl(o, dir, 200);
-    let maxT = welt ? welt.t : 200, ziel = null;
+    const durch = this.held.durchWand(); let maxT = welt && !durch ? welt.t : 200, ziel = null;
     for (const b of this.bots) { if (b === ohne) continue; const h = b.strahl(o, dir, maxT); if (h && h.t < maxT) { maxT = h.t; ziel = h; } }
+    if (!ziel && welt) maxT = welt.t; const wand = ziel && welt && welt.t < maxT; // Brennglas: Treffer hinter einer Wand
     const punkt = o.clone().addScaledVector(dir, maxT);
     const mund = this.waffe.muendungWelt();
-    if (!ohne) this.effekte.spur(mund, punkt);
+    if (!ohne) { if (durch) this.effekte.spur(mund, punkt, 0.045, [1.8, 1.2, 4.5]); else this.effekte.spur(mund, punkt); if (wand) this.effekte.einschlag(o.clone().addScaledVector(dir, welt.t), welt.normale, welt.c.stoff, welt.c); }
     if (ziel) {
       const b = ziel.ziel, dist = maxT;
       let schaden = w.schaden[ziel.zone] || w.schaden.rumpf; if (dist > w.abfallAb) schaden *= 1 - w.abfall;
-      schaden *= anteil * (this.boni.letzte && this.waffe.mag === 0 ? this.boni.letzte : 1);
+      schaden *= (wand ? durch : 1) * anteil * (this.boni.letzte && this.waffe.mag === 0 ? this.boni.letzte : 1);
       if (ziel.zone === 'schild') { b.schildTreffer(schaden * (this.boni.durch ? 2 : 1), dir, punkt); this.hud.treffer('platte'); return; }
       const mal = b.faktor(ziel.zone, dir); schaden *= mal;
       if (!ohne) { this.statistik.treffer++; if (ziel.zone === 'kopf') this.statistik.kopf++; }

@@ -1,10 +1,10 @@
 // Modus "Ansturm": Wellen ohne Ende, jede bringt mehr und andere Gegner. Nach jeder Welle eine von drei Verstärkungen wählen.
 // Jede fünfte Welle kommt ein Koloss. Verstärkungen ändern nur Werte in "boni" (und die Waffen über waffe.anpassen), nie die Grunddaten.
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.10.0';
-import { ein } from './eingabe.js?v=0.10.0';
-import { gegnerBauen, TYPEN } from './gegner.js?v=0.10.0';
-import { melden, holen, medaille, punkteText } from './rekorde.js?v=0.10.0';
+import { E } from './einstellungen.js?v=0.11.0';
+import { ein } from './eingabe.js?v=0.11.0';
+import { gegnerBauen, TYPEN } from './gegner.js?v=0.11.0';
+import { melden, holen, medaille, punkteText } from './rekorde.js?v=0.11.0';
 
 const $ = (id) => document.getElementById(id), V = new THREE.Vector3(), zf = (a, b) => a + Math.random() * (b - a);
 export const ANSTURM = { vor: 3, heilung: 60, serie: 4.5, nachruecken: [0.9, 2.2], mal: { leicht: 1, mittel: 1.5, schwer: 2 }, zugleich: { leicht: 1.7, mittel: 2, schwer: 2.6 }, erholung: [5, 7, 0.5], beute: 0.6 };

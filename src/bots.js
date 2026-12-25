@@ -1,6 +1,6 @@
 // Bots: Wache, Bemerken (Sicht/Gehör), Gefecht aus Deckung, Suchen. Kein Schummeln: nur Gesehenes/Gehörtes.
 import * as THREE from 'three';
-import { botBauen, gewehrBauen, ruesten } from './modelle.js?v=0.10.0';
+import { botBauen, gewehrBauen, ruesten } from './modelle.js?v=0.11.0';
 
 const DEG = Math.PI / 180;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3();
@@ -78,7 +78,7 @@ export class Bot {
     this.pfad = null; this.pfadI = 0; this.ziel = null;
     this.deckung = null; this.phase = 'hin'; this.phaseZeit = 0; this.zyklen = 0;
     this.mag = 25; this.cooldown = 0; this.salveRest = 0; this.zielZeit = 0;
-    this.duck = 0; this.duckZiel = 0; this.taub = 0; this.xray = 0; this.xrayMax = 3; this.stille = 0; this.laerm = 0; this.koeder = null; this.auftrag = null; this.arbeitet = null; this.verzug = 0; this.stur = false;
+    this.duck = 0; this.duckZiel = 0; this.taub = 0; this.blind = 0; this.bremse = 0; this.trug = null; this.xray = 0; this.xrayAlter = 0; this.stille = 0; this.laerm = 0; this.koeder = null; this.auftrag = null; this.arbeitet = null; this.verzug = 0; this.stur = false;
     this.lauf = 0; this.zuck = 0; this.zuckRi = 1; this.schrittWeg = 0;
     this.wahrTakt = Math.random() * 0.1; this.festsitz = 0; this.altPos = this.pos.clone();
     this.wartet = zufall(0.5, 2);
@@ -145,13 +145,18 @@ export class Bot {
   }
 
   // Umriss durch Wände: Dauer in s, Farbe des Helden
-  xrayAn(dauer, farbe) { if (this.xray <= 0) this.xrayMax = dauer; this.xray = Math.max(this.xray, dauer); this.k.umriss.material.uniforms.uF.value.setHex(farbe); }
+  xrayAn(dauer, farbe) { if (this.xray <= 0) this.xrayAlter = 0; this.xray = Math.max(this.xray, dauer); this.k.umriss.material.uniforms.uF.value.setHex(farbe); }
 
   // Totenstille: hört nichts, verliert die Fährte und reagiert langsamer
   stilleAn(dauer) {
     if (this.tot || this.puppe) return; this.stille = dauer; this.sichtZeit = 0; this.reakBedarf = null; this.rufZeit = 0; this.koeder = null;
     if (!this.sieht && this.zustand !== 'wache') { this.zustand = 'suchen'; this.phaseZeit = 0; this.pfad = null; this.wissen.letzte = null; if (this.deckung) { this.deckung.besetzt = null; this.deckung = null; } }
   }
+
+  // Geblendet: steht taumelnd da, sieht nichts und schießt nicht
+  blindAn(dauer) { if (this.tot || this.puppe) return; this.blind = Math.max(this.blind, dauer); this.sieht = this.erkannt = false; this.sichtZeit = 0; this.reakBedarf = null; this.trug = null; this.gezielt = 0; }
+  // Wen der Bot gerade für den Spieler hält: ihn selbst oder das Trugbild
+  get opfer() { return this.trug || this.spiel.spieler; }
 
   // Auftrag im Modus "Kern": { art, ziel, blick, tempo }. Gefecht und Neugier gehen vor, danach macht der Bot hier weiter
   auftragSetzen(a) { this.auftrag = a; if (this.zustand === 'wache') this.pfad = null; }
@@ -179,21 +184,14 @@ export class Bot {
   }
 
   sehen(dt) {
-    const sp = this.spiel.spieler; if (sp.tot) { this.sieht = false; return; }
-    const auge = this.auge.clone();
-    const kopf = this.spiel.augePos();
-    const brust = V2.set(sp.pos.x, sp.pos.y + 1.0 - sp.duck * 0.3, sp.pos.z).clone();
-    const zu = new THREE.Vector3().subVectors(kopf, auge); const dist = zu.length();
-    let sichtbar = false;
-    if (dist < 65) {
-      zu.normalize();
-      const v = this.vorne(); const cos = v.x * zu.x + v.z * zu.z;
-      const kegel = (this.zustand === 'gefecht' ? 85 : this.d.kegel) * DEG;
-      const flachCos = Math.cos(kegel) * Math.hypot(zu.x, zu.z);
-      if (cos >= flachCos || dist < 2.2) {
-        sichtbar = this.welt.sicht(auge, kopf) || this.welt.sicht(auge, brust);
-      }
-    }
+    let sp = this.spiel.spieler; if (sp.tot) { this.sieht = false; return; }
+    const auge = this.auge.clone(), bild = this.spiel.held.trugbild(); let kopf = this.spiel.augePos(), sichtbar = this.imBlick(auge, kopf, sp);
+    // Trugbild: wer den Spieler nicht sieht oder ihn noch nicht erkannt hat und näher am Bild steht, fällt darauf herein
+    const wahl = bild && !bild.weg && (!sichtbar || (this.trug === bild || !this.erkannt) && bild.pos.distanceTo(this.pos) < sp.pos.distanceTo(this.pos) * 1.4) && this.imBlick(auge, bild.kopf, bild) ? bild : null;
+    if (wahl !== this.trug) { this.trug = wahl; this.sichtZeit = 0; this.reakBedarf = null; this.erkannt = false; this.zielZeit = 0; }
+    if (wahl) { sp = wahl; kopf = wahl.kopf; sichtbar = true; }
+    const dist = auge.distanceTo(kopf);
+
     this.sieht = sichtbar;
     if (sichtbar) {
       // Reaktionszeit: erst nach einer Weile "erkannt"
@@ -208,6 +206,13 @@ export class Bot {
       this.sichtZeit = Math.max(0, this.sichtZeit - dt * 2); this.reakBedarf = null; this.zielZeit = 0;
       if (this.sichtZeit === 0) this.erkannt = false;
     }
+  }
+
+  imBlick(auge, kopf, wer) {
+    const zu = new THREE.Vector3().subVectors(kopf, auge), dist = zu.length(); if (dist >= 65) return false; zu.normalize();
+    const v = this.vorne(), kegel = (this.zustand === 'gefecht' ? 85 : this.d.kegel) * DEG;
+    if (v.x * zu.x + v.z * zu.z < Math.cos(kegel) * Math.hypot(zu.x, zu.z) && dist >= 2.2) return false;
+    return this.welt.sicht(auge, kopf) || this.welt.sicht(auge, new THREE.Vector3(wer.pos.x, wer.pos.y + 1.0 - wer.duck * 0.3, wer.pos.z));
   }
 
   gefechtStart() {
@@ -273,7 +278,7 @@ export class Bot {
     const z = this.pfad[this.pfadI];
     const dx = z.x - this.pos.x, dz = z.z - this.pos.z, L = Math.hypot(dx, dz);
     if (L < 0.35) { this.pfadI++; return this.pfadI >= this.pfad.length; }
-    const s = Math.min(L, tempo * dt);
+    if (this.bremse > 0) tempo *= 0.45; const s = Math.min(L, tempo * dt);
     this.pos.x += dx / L * s; this.pos.z += dz / L * s;
     this.tempo = tempo;
     this.blickGier = Math.atan2(-dx, -dz);
@@ -284,14 +289,18 @@ export class Bot {
   tick(dt) {
     const spiel = this.spiel;
     this.zuck = Math.max(0, this.zuck - dt * 6);
-    if (this.xray > 0) this.xray -= dt;
+    if (this.xray > 0) { this.xray -= dt; this.xrayAlter += dt; }
     if (this.taub > 0) this.taub -= dt;
     if (this.stille > 0) this.stille -= dt;
+    if (this.bremse > 0) this.bremse -= dt;
     this.laerm = Math.max(0, this.laerm - dt); if (this.tempo > 1 || this.nachladen > 0) this.laerm = Math.max(this.laerm, 0.35);
     if (this.tot) { this.todZeit += dt; this.aktualisieren(dt); return; }
     if (this.puppe) { this.puppeTick(dt); this.aktualisieren(dt); return; }
     if (spiel.test.botsAus) { this.tempo = 0; this.aktualisieren(dt); return; }
 
+    if (this.blind > 0) {
+      this.blind -= dt; this.sieht = this.erkannt = false; this.arbeitet = null; this.tempo = 0; this.duck += (0.3 - this.duck) * Math.min(1, dt * 5); this.gier += Math.sin(spiel.zeit * 2.3 + this.start[0]) * 0.9 * dt; this.zielGier = this.gier; this.aktualisieren(dt); return;
+    }
     if (this.rufZeit > 0) { this.rufZeit -= dt; if (this.rufZeit <= 0) this.hoeren(this.rufZiel, 99, 'ruf'); }
     this.wahrTakt -= dt;
     if (this.wahrTakt <= 0) { this.sehen(0.1); this.wahrTakt = 0.1; }
@@ -328,7 +337,7 @@ export class Bot {
     }
 
     // Drehen
-    if ((this.zustand === 'gefecht' || this.stur && !this.arbeitet) && this.sieht && this.erkannt) this.blickAuf(sp.pos);
+    if ((this.zustand === 'gefecht' || this.stur && !this.arbeitet) && this.sieht && this.erkannt) this.blickAuf(this.opfer.pos);
     else if (this.blickGier != null) this.zielGier = this.blickGier;
     let dg = ((this.zielGier - this.gier + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
     const dreh = (this.zustand === 'gefecht' ? 7 : 3.5) * this.T.dreh * dt;
@@ -408,7 +417,7 @@ export class Bot {
     this.zielZeit += dt;
     if (this.zielZeit < d.reak[0] * 0.6) return; // kurz anvisieren
     if (this.cooldown > 0) return;
-    this.cooldown = 60 / 520;
+    koeder ||= this.trug; this.cooldown = 60 / 520;
     this.mag--; this.salveRest--;
     if (this.salveRest <= 0) { this.cooldown = zufall(0.35, 0.7); this.salveRest = Math.floor(zufall(d.salve[0], d.salve[1] + 1)); }
     // Ziel: Brust, manchmal Kopf
@@ -416,7 +425,7 @@ export class Bot {
     const ziel = koeder ? koeder.kopf.clone() : Math.random() < 0.18 ? spiel.augePos().clone() : new THREE.Vector3(sp.pos.x, sp.pos.y + 1.15 - sp.duck * 0.35, sp.pos.z);
     // erste Schüsse nach dem Entdecken sind ungenau, danach schießt der Bot sich ein
     let s = d.streu * (1 + 1.5 * Math.max(0, 1 - this.zielZeit / 0.9)) + (bewegt ? 2.5 : 0) + (sp.tempo > 3 ? 0.8 : 0);
-    const { dir, mund } = this.abfeuern(ziel, s * (this.fehl || 1), d.schaden); if (koeder) koeder.getroffen(dir, mund);
+    const { dir, mund } = this.abfeuern(ziel, s * (this.fehl || 1), d.schaden); if (koeder && koeder !== this.trug) koeder.getroffen(dir, mund);
   }
 
   // Ein Schuss auf einen Punkt mit Streuung in Grad. o geht an main.botSchuss (Ton, Schadensabfall, weitere Kugeln desselben Schusses)
@@ -427,7 +436,7 @@ export class Bot {
     const hoch = new THREE.Vector3().crossVectors(rechts, dir);
     dir.addScaledVector(rechts, Math.cos(a) * r).addScaledVector(hoch, Math.sin(a) * r).normalize();
     this.spiel.botSchuss(this, mund, dir, schaden, o);
-    this.rueckstoss = 1; this.laerm = 0.6; return { dir, mund };
+    this.rueckstoss = 1; this.laerm = 0.6; if (this.trug) this.trug.getroffen(dir, mund); return { dir, mund };
   }
 
   muendungWelt() {
@@ -470,11 +479,11 @@ export class Bot {
     // Oberkörper zielt
     let nick = 0;
     if (this.zustand === 'gefecht' && this.sieht) {
-      const a = this.spiel.augePos(); const dy = a.y - (this.pos.y + 1.3 - du * 0.42); const dh = Math.hypot(a.x - this.pos.x, a.z - this.pos.z);
+      const a = this.trug ? this.trug.kopf : this.spiel.augePos(); const dy = a.y - (this.pos.y + 1.3 - du * 0.42); const dh = Math.hypot(a.x - this.pos.x, a.z - this.pos.z);
       nick = Math.atan2(dy, dh);
     }
     this.nick += (nick - this.nick) * Math.min(1, dt * 8); this.rueckstoss = Math.max(0, (this.rueckstoss || 0) - dt * 11);
-    const taumel = this.taub > 0 ? Math.sin(this.spiel.zeit * 7) * 0.16 * Math.min(1, this.taub) : 0, ruhig = this.zustand === 'wache' || this.zustand === 'puppe' ? 1 : 0;
+    const wirr = Math.max(this.taub, this.blind), taumel = wirr > 0 ? Math.sin(this.spiel.zeit * 7) * 0.16 * Math.min(1, wirr) : 0, ruhig = this.zustand === 'wache' || this.zustand === 'puppe' ? 1 : 0;
     this.locker = (this.locker || 0) + (ruhig - (this.locker || 0)) * Math.min(1, dt * 4);
     p.rumpf.rotation.set(this.nick * 0.9 + du * 0.15 - this.zuck * 0.28 - 0.13 * this.neigung + this.rueckstoss * 0.035 - Math.abs(taumel) * 1.6, -sn * 0.07 * v, this.zuck * 0.2 * this.zuckRi + taumel);
     p.kopf.rotation.set(-this.nick * 0.25 + 0.10 * this.neigung + this.zuck * 0.35, ruhig ? Math.sin(this.spiel.zeit * 0.6 + this.start[1]) * 0.45 : 0, -taumel * 0.8);
@@ -505,8 +514,8 @@ export class Bot {
   bild(dt) {
     const T = this.k.mat.userData.treffer; if (this.welt.proben) this.welt.proben.setzen(this.k.mat.userData.probe, this.pos.x, this.pos.y + 1.1, this.pos.z, dt > 0 ? Math.min(1, dt * 7) : 1);
     this.blitz = Math.max(0, this.blitz - dt * 9); T.uTreffer.value = this.blitz * this.blitz * 0.9;
-    T.uLeucht.value = this.tot ? Math.max(0, (this.todZeit < 0.5 && Math.sin(this.todZeit * 70) > 0 ? 0.8 : 0)) : this.stille > 0 ? 0.12 + 0.10 * Math.max(0, Math.sin(this.spiel.zeit * 3)) : 1;
-    const u = this.k.umriss; u.visible = this.xray > 0; if (u.visible) { u.material.uniforms.uA.value = Math.min(1, this.xray * 2.5) * Math.min(1, (this.xrayMax - this.xray) * 5 + 0.2); u.material.uniforms.uZeit.value = this.spiel.zeit; }
+    T.uLeucht.value = this.tot ? Math.max(0, (this.todZeit < 0.5 && Math.sin(this.todZeit * 70) > 0 ? 0.8 : 0)) : this.stille > 0 || this.blind > 0 ? 0.12 + 0.10 * Math.max(0, Math.sin(this.spiel.zeit * 3)) : 1;
+    const u = this.k.umriss; u.visible = this.xray > 0; if (u.visible) { u.material.uniforms.uA.value = Math.min(1, this.xray * 2.5) * Math.min(1, this.xrayAlter * 5 + 0.2); u.material.uniforms.uZeit.value = this.spiel.zeit; }
   }
 
   entfernen() { this.wurzel.removeFromParent(); if (this.gewehr) { this.gewehr.netz.removeFromParent(); this.gewehr.weg(); } if (this.teile) this.teile.weg(); this.k.weg(); if (this.deckung) this.deckung.besetzt = null; }

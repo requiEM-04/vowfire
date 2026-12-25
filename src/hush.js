@@ -1,9 +1,9 @@
 // Hush, Schall-Spezialistin: C Stillezone, Q Echo-Köder, E Echolot, X Totenstille (Ulti)
 import * as THREE from 'three';
-import { Held } from './held.js?v=0.10.0';
-import { klonen } from './modelle.js?v=0.10.0';
-import { wellenMaterial } from './effekte.js?v=0.10.0';
-import { blitzFaktor } from './einstellungen.js?v=0.10.0';
+import { Held } from './held.js?v=0.11.0';
+import { klonen } from './modelle.js?v=0.11.0';
+import { wellenMaterial } from './effekte.js?v=0.11.0';
+import { blitzFaktor } from './einstellungen.js?v=0.11.0';
 
 export const HUSH = {
   zone: { radius: 5, dauer: 10, wurf: 12, auf: 0.55 },
