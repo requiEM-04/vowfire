@@ -1,8 +1,8 @@
 // Gemeinsames aller Helden: Werkzeuge in der Hand, Abklingzeiten, Ladungen, Ulti-Punkte, Würfe.
 // Jeder Held hat vier Plätze (C, Q, E, X). Was darin steckt, steht in HELDEN; das Verhalten in rebar.js, hush.js und glare.js.
 import * as THREE from 'three';
-import { tasteFrisch } from './eingabe.js?v=0.11.0';
-import { klonen, freigeben } from './modelle.js?v=0.11.0';
+import { tasteFrisch } from './eingabe.js?v=0.11.1';
+import { klonen, freigeben } from './modelle.js?v=0.11.1';
 
 export const PLAETZE = ['faehC', 'faehQ', 'faehE', 'faehX'];
 export const ULTI_PUNKTE = 7;

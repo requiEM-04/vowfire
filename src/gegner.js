@@ -5,7 +5,7 @@
 //   Koloss Panzer mit schwerem MG           -> Akku am Rücken, muss vor jeder Salve anlaufen und danach kühlen
 // Wahrnehmung, Wege, Treffer und Pose kommen aus bots.js. Auch hier gilt: nur Gesehenes und Gehörtes.
 import * as THREE from 'three';
-import { Bot, TYPEN, zufall, strahlKugel } from './bots.js?v=0.11.0';
+import { Bot, TYPEN, zufall, strahlKugel } from './bots.js?v=0.11.1';
 
 const V = new THREE.Vector3(), O = new THREE.Vector3(), D = new THREE.Vector3(), M4 = new THREE.Matrix4();
 const je = (sp, leicht, mittel, schwer) => ({ leicht, mittel, schwer })[sp.einst.schwierigkeit] ?? mittel;

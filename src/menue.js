@@ -1,12 +1,12 @@
 // Menüs: Hauptmenü, Pause, Einstellungen, Steuerung, Rundenende, Testtafel
-import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.11.0';
-import { ein, fangen } from './eingabe.js?v=0.11.0';
-import { SYMBOLE, tastenName } from './hud.js?v=0.11.0';
-import { HELDEN } from './held.js?v=0.11.0';
-import { KERN } from './auftrag.js?v=0.11.0';
-import { KARTEN } from './karte.js?v=0.11.0';
-import { zeile as rekordZeile } from './rekorde.js?v=0.11.0';
-import * as konto from './konto.js?v=0.11.0';
+import { E, speichern, cmPro360, TASTEN_NAMEN, zuruecksetzen } from './einstellungen.js?v=0.11.1';
+import { ein, fangen } from './eingabe.js?v=0.11.1';
+import { SYMBOLE, tastenName } from './hud.js?v=0.11.1';
+import { HELDEN } from './held.js?v=0.11.1';
+import { KERN } from './auftrag.js?v=0.11.1';
+import { KARTEN } from './karte.js?v=0.11.1';
+import { zeile as rekordZeile } from './rekorde.js?v=0.11.1';
+import * as konto from './konto.js?v=0.11.1';
 
 const $ = (id) => document.getElementById(id);
 const WAHL = [['moduswahl', 'modus'], ['schwierigkeit', 'schwierigkeit'], ['kartenwahl', 'karte'], ['waffenwahl', 'waffe']];

@@ -1,8 +1,8 @@
 // Leistungstest: feste Kamerafahrt durch den Rohbau mit Schüssen, Schnellbeton und Sprengung.
 // Misst Bilder pro Sekunde, 1-%-Tief, schlechtestes Bild, JS-Zeit, Draw Calls und Dreiecke.
 import * as THREE from 'three';
-import { E } from './einstellungen.js?v=0.11.0';
-import { ein } from './eingabe.js?v=0.11.0';
+import { E } from './einstellungen.js?v=0.11.1';
+import { ein } from './eingabe.js?v=0.11.1';
 
 const DAUER = 24;        // Sekunden gemessen
 const VORLAUF = 2;       // Sekunden Aufwärmen (nicht gemessen)
@@ -139,11 +139,11 @@ export class Leistung {
     $('ende-titel').textContent = 'LEISTUNGSTEST';
     $('ende-werte').innerHTML = `<span>Bilder/s (Schnitt)</span><span>${e.fps}${e.amLimit ? ` (Bildschirm ${e.hz} Hz)` : ''}</span>
       <span>1 % Tief</span><span>${e.tief1}</span><span>Schlechtestes Bild</span><span>${e.schlechtestesMs} ms</span>
-      <span>Hänger über 50 ms</span><span class="klein">${e.haenger}${e.haengerListe.length ? ' · ' + e.haengerListe.map((h) => `${h.ms} ms bei ${h.t} s (${h.was})`).join(', ') : ''}</span>
       <span>Spiel-Rechenzeit je Bild</span><span>${e.jsMs} ms</span><span>Draw Calls</span><span>${e.calls}</span>
       <span>Dreiecke</span><span>${e.dreiecke.toLocaleString('de-DE')}</span><span>Grafik · Auflösung</span><span>${stufe} · ${e.aufloesung}</span>
-      <span>Grafikchip</span><span class="klein">${String(e.gpu).replace(/[<>&]/g, '')}</span>
-      <span>Urteil</span><span>${this.urteil(e)}</span>`;
+      <span>Hänger über 50 ms</span><span>${e.haenger}</span>${e.haengerListe.length ? `<span>Schlimmste</span><span class="klein voll">${e.haengerListe.map((h) => `${h.ms} ms bei ${h.t} s (${h.was})`).join(', ')}</span>` : ''}
+      <span>Grafikchip</span><span class="klein voll">${String(e.gpu).replace(/[<>&]/g, '')}</span>
+      <span>Urteil</span><span class="voll">${this.urteil(e)}</span>`;
     $('ende-neu').textContent = 'Nochmal testen';
     sp.menue.zeigen('ende');
   }
